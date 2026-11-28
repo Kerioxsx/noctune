@@ -4,7 +4,7 @@ import { App } from './App';
 import { boot, useStore, type Alert } from './store';
 import { bridge } from './lib/bridge';
 import { play } from './engine/sound';
-import { loadDiscovery, notePlayback, refreshFeed, checkReleases } from './engine/discover';
+import { loadDiscovery, notePlayback, refreshFeed, checkReleases, playCount } from './engine/discover';
 import { installKeyboard, installGamepad } from './engine/input';
 import { controller } from './engine/playback';
 import { audio } from './engine/audio';
@@ -33,10 +33,11 @@ boot().then(async () => {
 });
 
 /** Show a pop-up with a chime (and a system notification when Noctune is in the background). */
-function pushAlert(a: Alert) {
+function pushAlert(a: Alert, quiet = false) {
   const st = useStore.getState();
   if (st.alerts.some((x) => x.id === a.id)) return;
   useStore.setState({ alerts: [...st.alerts, a] });
+  if (quiet) return;
   play('notify');
   if (!document.hasFocus()) void bridge.systemNotify(a.title, a.text).catch(() => undefined);
 }
@@ -48,6 +49,13 @@ function startDiscovery() {
     if (st.playing) notePlayback(controller.playing, controller.time(), controller.playToken);
   }, 3000);
   window.setTimeout(() => void refreshFeed(), 20_000);
+  // one quiet tip note, once, after Noctune has been enjoyed for a while (about 15 songs)
+  window.setInterval(() => {
+    const st = useStore.getState();
+    if (st.settings.tipAsked || playCount() < 15 || st.screen === 'player') return;
+    st.updateSettings((x) => (x.tipAsked = true));
+    pushAlert({ id: 'tip', kind: 'tip', title: 'Enjoying Noctune?', text: 'It is free and made by one person. A tip helps keep it going.' }, true);
+  }, 60_000);
   window.setInterval(() => void refreshFeed(), 3 * 3_600_000);
   const releases = async () => {
     if (!useStore.getState().settings.releaseAlerts) return;

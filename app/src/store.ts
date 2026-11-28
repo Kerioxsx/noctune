@@ -77,6 +77,8 @@ export interface Settings {
   shuffle?: ShuffleMode;
   /** where things sit on screen: moved pieces (stage pixels) and slider directions */
   layout: LayoutSettings;
+  /** the one-time tip note has been shown */
+  tipAsked: boolean;
   /** Spotify songs play on Spotify (counted in Spotify stats), with the video silent on top */
   spotifyStats: boolean;
   /** pop-up when a favourite artist releases something */
@@ -112,6 +114,7 @@ export const DEFAULT_SETTINGS: Settings = {
   repeatPersist: true,
   releaseAlerts: true,
   spotifyStats: true,
+  tipAsked: false,
   layout: { stack: 'vertical', volume: 'horizontal', offsets: {} },
   resumeSession: true,
   volume: 0.85,
@@ -137,7 +140,7 @@ export interface Profile {
 
 export interface Alert {
   id: string;
-  kind: 'update' | 'release';
+  kind: 'update' | 'release' | 'tip';
   title: string;
   text: string;
   artwork?: string;
