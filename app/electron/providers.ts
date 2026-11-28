@@ -183,7 +183,12 @@ async function spotify<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (res.status === 429) throw new Error('Spotify is rate limiting requests. Try again in a moment.');
   if (!res.ok) throw new Error(`Spotify request failed (${res.status}).`);
   const text = await res.text();
-  return (text ? JSON.parse(text) : undefined) as T;
+  // player commands sometimes answer with a non-JSON body (an id, plain text): that is still success
+  try {
+    return (text ? JSON.parse(text) : undefined) as T;
+  } catch {
+    return undefined as T;
+  }
 }
 
 type SpImage = { url: string; width?: number };

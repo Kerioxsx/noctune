@@ -1,5 +1,6 @@
 import { useStore, currentTrack, type RepeatMode, type ShuffleMode } from '../store';
 import { fillMagic, clearMagic } from './discover';
+import { parseLrc, type Lyrics } from '../lib/lrc';
 import { bridge } from '../lib/bridge';
 import { audio } from './audio';
 import type { LibraryTrack, RemoteState } from '../lib/types';
@@ -126,7 +127,6 @@ class SpotifyBackend implements Backend {
   kind = 'spotify' as const;
   /** the official video plays silently on top while Spotify plays the song (so it counts in Spotify stats) */
   withVideo = false;
-  private song = 0;
   caps: Capabilities = { seek: true, volume: true, eq: false, repeatOne: true, video: false };
   private state: RemoteState = { active: false, playing: false, positionMs: 0, durationMs: 0 };
   private at = performance.now();
@@ -138,13 +138,14 @@ class SpotifyBackend implements Backend {
     if (!t.providerUri) throw new Error('This Spotify item has no playable reference.');
     this.detachVideo(); // the previous song's video must not stay up
     this.uri = t.providerUri;
-    this.song = t.duration ?? 0;
     this.state = { active: true, playing: autoplay, positionMs: startAt * 1000, durationMs: (t.duration ?? 0) * 1000 };
     this.at = performance.now();
     if (autoplay) await spotifyPlay([t.providerUri], Math.round(startAt * 1000));
     clearInterval(this.poll);
     // Spotify limits how often apps may ask; the clock runs on its own between checks
     this.poll = window.setInterval(() => void this.refresh(), 3000);
+    // Spotify takes a moment to really start: line the clock up with it once, straight away
+    if (autoplay) window.setTimeout(() => void this.refresh(), 900);
     useStore.setState({ playing: autoplay, buffering: false });
     if (t.youtubeId) void this.attachVideo(t);
   }
@@ -174,10 +175,21 @@ class SpotifyBackend implements Backend {
     this.withVideo = false;
     useStore.setState({ spotifyVideo: false });
   }
-  /** Music videos often start with an intro: the song begins this many seconds in. */
+  /** How far into the video the song starts (measured; see videoLead). */
+  private lead = 0;
+  private leadFor = '';
   private videoLead() {
-    const extra = controller.youtube.duration() - this.song;
-    return extra > 2.5 && extra < 90 ? extra : 0;
+    const t = controller.playing;
+    const len = controller.youtube.duration();
+    const key = t ? `${t.id}:${Math.round(len)}` : '';
+    if (t && len > 0 && key !== this.leadFor) {
+      this.leadFor = key;
+      this.lead = 0;
+      void videoLead(t, len).then((r) => {
+        if (this.leadFor === key) this.lead = r.lead;
+      });
+    }
+    return this.lead;
   }
   private syncVideo() {
     if (!this.withVideo || useStore.getState().adShowing) return;
@@ -667,6 +679,34 @@ export function officialVideo(t: LibraryTrack): Promise<string | null> {
   if (!p) {
     p = bridge.video.lookup(songQuery(t)).catch(() => null);
     videoMemo.set(t.id, p);
+  }
+  return p;
+}
+
+/**
+ * How far into a music video the song starts. Measured, never guessed: when lyrics
+ * timed to the video's own length exist, the first sung line of those and of the
+ * song's lyrics are compared. Without that, 0 (the listener can nudge with [ and ]).
+ */
+const leadMemo = new Map<string, Promise<{ lead: number; videoLyrics: Lyrics | null }>>();
+export function videoLead(t: LibraryTrack, videoLength: number): Promise<{ lead: number; videoLyrics: Lyrics | null }> {
+  const song = t.duration ?? 0;
+  const len = Math.round(videoLength);
+  if (!song || !len || Math.abs(len - song) <= 2.5 || !lookable(t)) return Promise.resolve({ lead: 0, videoLyrics: null });
+  const key = `${t.id}:${len}`;
+  let p = leadMemo.get(key);
+  if (!p) {
+    p = (async () => {
+      const [vTxt, sTxt] = await Promise.all([bridge.lyrics.forLength(songQuery(t), len).catch(() => null), onlineLyrics(t)]);
+      const v = vTxt ? parseLrc(vTxt, 'LRCLIB (video)') : null;
+      const sl = sTxt ? parseLrc(sTxt, 'LRCLIB') : null;
+      const first = (l: Lyrics | null) => (l && l.synced ? l.lines.find((x) => x.text)?.t : undefined);
+      const fv = first(v);
+      const fs = first(sl);
+      const lead = fv !== undefined && fs !== undefined ? Math.max(-5, Math.min(len - song + 5, fv - fs)) : 0;
+      return { lead, videoLyrics: v && v.synced ? v : null };
+    })().catch(() => ({ lead: 0, videoLyrics: null }));
+    leadMemo.set(key, p);
   }
   return p;
 }

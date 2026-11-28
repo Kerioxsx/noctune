@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useStore, currentTrack } from '../store';
-import { controller, onlineLyrics } from '../engine/playback';
+import { controller, onlineLyrics, videoLead } from '../engine/playback';
 import { audio } from '../engine/audio';
 import { bridge } from '../lib/bridge';
 import { parseLrc, activeLine, type Lyrics } from '../lib/lrc';
@@ -83,22 +83,15 @@ export function useLyrics(track: LibraryTrack | undefined): { lyrics: Lyrics | n
  */
 function useVideoAlignment(track: LibraryTrack | undefined, isVideo: boolean, videoLength: number) {
   const [res, setRes] = useState<{ key: string; lyrics: Lyrics | null; shift: number } | null>(null);
-  const song = track?.duration ?? 0;
   const len = Math.round(videoLength);
-  const key = track && isVideo && song > 0 && len > 0 ? `${track.id}:${len}` : '';
+  const key = track && isVideo && len > 0 ? `${track.id}:${len}` : '';
   useEffect(() => {
     if (!key || !track) return;
-    const extra = len - song;
-    if (Math.abs(extra) <= 2.5) return setRes({ key, lyrics: null, shift: 0 });
     let gone = false;
-    void bridge.lyrics
-      .forLength({ title: track.title, artist: track.artist, album: track.album, duration: song }, len)
-      .catch(() => null)
-      .then((txt) => {
-        if (gone) return;
-        const own = txt ? parseLrc(txt, 'LRCLIB (video)') : null;
-        setRes({ key, lyrics: own && own.synced ? own : null, shift: own ? 0 : extra > 2.5 && extra < 90 ? extra : 0 });
-      });
+    void videoLead(track, len).then((r) => {
+      // lyrics timed to the video itself need no shift; the song's lyrics shift by the measured lead
+      if (!gone) setRes({ key, lyrics: r.videoLyrics, shift: r.videoLyrics ? 0 : r.lead });
+    });
     return () => {
       gone = true;
     };
