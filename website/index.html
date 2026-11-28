@@ -26,6 +26,7 @@
 @font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 100 700; font-display: swap; src: url("fonts/ibm-plex-sans-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("fonts/ibm-plex-mono-400-latin.woff2") format("woff2"); }
 @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("fonts/ibm-plex-mono-500-latin.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-style: normal; font-weight: 600; font-display: swap; src: url("fonts/barlow-condensed-600-latin.woff2") format("woff2"); }
 @font-face { font-family: "Instrument Serif"; font-style: normal; font-weight: 400; font-display: swap; src: url("fonts/instrument-serif-400-latin.woff2") format("woff2"); }
 :root {
   --p-bg: #0b0d09; --p-surface: #151912; --p-ink: #ece6cf; --p-muted: #b9b39b;
@@ -94,6 +95,69 @@
   @media (max-width: 899px) { .feature-rows > div { grid-template-columns: 1fr; gap: 4px; } .sources td:nth-child(3) { display: none; } }
   @media (max-width: 639px) { #sequence .panel { --p-h: 190px; } .app-frame { height: auto; width: 100%; } .hero--centred .hero__window.app-window { padding: var(--s-3); } }
 </style>
+<script type="importmap">{ "imports": { "three": "./assets/three/three.module.min.js", "three/addons/": "./assets/three/addons/" } }</script>
+<script type="module" src="scene.js"></script>
+<style>
+  /* ------------------------------------------------ the 3D scroll story */
+  main > section#story { height: auto !important; min-height: 600vh; max-height: none !important; overflow: visible !important; padding: 0 !important; contain: none; }
+  .story { --night: 0; --ink-day: clamp(0, (0.6 - var(--night)) * 5, 1); position: relative; color: color-mix(in oklab, #15180f calc(var(--ink-day) * 100%), #ece6cf); }
+  .chapter .ch-text :is(h1, h2, .ch-lead, .ch-kicker, .karaoke) { text-shadow: 0 0 18px color-mix(in oklab, #ece6cf calc(var(--ink-day) * 100%), #08122b), 0 0 4px color-mix(in oklab, #ece6cf calc(var(--ink-day) * 100%), #08122b); }
+  .stage3d { position: sticky; top: 0; height: 100vh; height: 100svh; width: 100%; margin-bottom: -100vh; margin-bottom: -100svh; overflow: hidden; z-index: 0;
+    background: color-mix(in oklab, #ece6cf calc((1 - var(--night)) * 100%), #08122b); transition: opacity 600ms ease; }
+  .stage3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 900ms ease; }
+  .stage3d.ready canvas { opacity: 1; }
+  /* light VHS: scanlines and a slow tracking band, over the scene only */
+  .vhs { position: absolute; inset: 0; z-index: 2; pointer-events: none;
+    background: repeating-linear-gradient(to bottom, rgba(0,0,0,0.11) 0 1px, transparent 1px 3px); mix-blend-mode: multiply; }
+  .vhs::after { content: ''; position: absolute; left: 0; right: 0; height: 14%; top: -14%; background: linear-gradient(transparent, rgba(255,255,255,0.06), transparent); animation: vhsRoll 9s linear infinite; }
+  @keyframes vhsRoll { to { top: 100%; } }
+  .chapter { position: relative; z-index: 3; min-height: 100vh; min-height: 100svh; display: flex; align-items: center; padding: 96px clamp(20px, 6vw, 96px); pointer-events: none; }
+  .chapter a, .chapter button { pointer-events: auto; }
+  .ch-text { max-width: 480px; }
+  .ch-text--center { margin: 0 auto; text-align: center; max-width: 620px; }
+  .ch-right { justify-content: flex-end; }
+  .ch-low { align-items: flex-end; }
+  .ch-end { align-items: flex-start; padding-top: 18vh; }
+  .ch-night .ch-text--center { max-width: 760px; }
+  .ch-kicker { font: 500 12px/1 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.7; margin: 0 0 18px; }
+  .ch-title { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 600; text-transform: uppercase; font-size: clamp(44px, 6.4vw, 96px); line-height: 0.92; letter-spacing: -0.005em; margin: 0 0 20px; color: inherit; text-wrap: balance; }
+  .ch-lead { font-size: clamp(16px, 1.3vw, 19px); line-height: 1.55; opacity: 0.86; margin: 0 0 26px; text-wrap: pretty; }
+  .ch-text .pill { margin-bottom: 26px; }
+  .ch-hero .btn-row, .ch-end .btn-row { justify-content: flex-start; }
+  .ch-end .btn-row { justify-content: center; margin-bottom: 18px; }
+  .giant { position: absolute; left: 0; right: 0; margin: 0; text-align: center; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 600; line-height: 0.8; letter-spacing: -0.02em; white-space: nowrap; pointer-events: none; user-select: none; }
+  .giant--back { bottom: -3vw; font-size: 24vw; color: #15180f; opacity: calc(0.13 - var(--p) * 1.2); }
+  .giant--front { bottom: 2vh; font-size: 19vw; color: transparent; -webkit-text-stroke: 1.5px currentColor; opacity: 0.55; }
+  .scroll-hint { margin-top: 42px; font: 500 11px var(--font-mono); letter-spacing: 0.2em; text-transform: uppercase; opacity: calc(0.7 - var(--p) * 10); }
+  .scroll-hint::after { content: ''; display: block; width: 1px; height: 38px; margin-top: 10px; background: currentColor; animation: hintDrop 1.8s ease-in-out infinite; transform-origin: top; }
+  @keyframes hintDrop { 0% { transform: scaleY(0); } 50% { transform: scaleY(1); } 100% { transform: scaleY(1); opacity: 0; } }
+  .karaoke { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 600; text-transform: uppercase; font-size: clamp(54px, 9vw, 150px); line-height: 0.9; margin: 0 0 24px; }
+  .karaoke span { color: rgba(236, 230, 207, 0.22); transition: color 220ms ease, text-shadow 220ms ease; }
+  .karaoke span.on { color: #f2b84b; text-shadow: 0 0 40px rgba(242, 184, 75, 0.35); }
+  .story .pill { pointer-events: auto; }
+  .story .btn--primary { box-shadow: 0 12px 30px rgba(0,0,0,0.25); }
+  .story[data-chapter="0"] .btn--primary, .story[data-chapter="1"] .btn--primary { background: #15180f; color: #ece6cf; }
+  .story .btn--secondary { color: inherit; border-color: currentColor; background: transparent; }
+  main > section#try { position: relative; z-index: 4; background: #08122b; color: #ece6cf; }
+  #try .app-window { display: flex; justify-content: center; margin-top: 28px; }
+  #try .app-frame { width: min(100%, 996px); max-height: none; }
+  #try .muted { color: rgba(236, 230, 207, 0.72); }
+  .link-under { color: inherit; text-decoration: underline; text-underline-offset: 4px; }
+  /* light version: flat sleeves */
+  .lite-stack { position: absolute; left: 50%; top: 50%; width: min(52vw, 360px); aspect-ratio: 1; transform-origin: center; translate: -50% -55%; transition: transform 400ms ease-out; }
+  .lite-sleeve, .lite-disc { position: absolute; inset: 0; background-size: cover; border-radius: 6px; box-shadow: 0 18px 40px rgba(0,0,0,0.35); transition: transform 400ms ease-out; }
+  .lite-disc { inset: 6%; border-radius: 50%; }
+  @media (max-width: 720px) {
+    .chapter { align-items: flex-end; padding-bottom: 72px; }
+    .ch-right, .ch-left { justify-content: flex-start; }
+    .ch-text, .ch-text--center { max-width: none; text-align: left; margin: 0; }
+    .ch-end .btn-row { justify-content: flex-start; }
+    .giant--back, .giant--front { display: none; }
+    .lite-stack { top: 34%; }
+    .ch-text { background: color-mix(in oklab, #ece6cf calc((1 - var(--night)) * 82%), rgba(8, 18, 43, 0.82)); padding: 18px; border-radius: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .vhs::after, .scroll-hint::after { animation: none; } .lite-stack, .lite-sleeve, .lite-disc { transition: none; } }
+</style>
 </head>
 <body>
 
@@ -139,15 +203,60 @@
 </header>
 
 <main id="top">
-  <section class="hero hero--centred" data-enter aria-labelledby="hero-h">
-    <div class="wrap"><div class="hero-text">
-      <div class="hero__c">
+  <section id="story" class="story" aria-labelledby="hero-h" data-chapter="0">
+    <div id="stage3d" class="stage3d"><div class="vhs" aria-hidden="true"></div></div>
+    <div class="chapter ch-hero">
+      <p class="giant giant--back" aria-hidden="true">NOCTUNE</p>
+      <div class="ch-text">
         <a class="pill" href="#download"><span>Version 0.3 is out</span><span class="muted">macOS, Windows, Linux</span></a>
-        <h1 id="hero-h">Retro music player for your desktop</h1>
-        <p class="hero__lead">Your albums sit in a stack of sleeves; pick one and the disc slides out. Noctune finds your music, its synced lyrics and its official video, free on three systems.</p>
+        <h1 id="hero-h" class="ch-title">A music player that plays like a record.</h1>
+        <p class="ch-lead">Your albums sit in a stack of sleeves. Pick one and the disc slides out. Free for macOS, Windows and Linux.</p>
         <div class="btn-row"><a class="btn btn--primary" href="#download" data-os-download>Download Noctune<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="#sequence">See the disc sequence</a></div>
         <p class="os-note" data-os-note hidden></p>
+        <p class="scroll-hint" aria-hidden="true">Scroll</p>
       </div>
+    </div>
+    <div class="chapter ch-right">
+      <div class="ch-text">
+        <p class="ch-kicker">01 · The sequence</p>
+        <h2 class="ch-title">The disc slides out.</h2>
+        <p class="ch-lead">Every album opens the same way: the sleeve comes forward, the disc spins out, the night falls, and the song begins in about two seconds.</p>
+      </div>
+    </div>
+    <div class="chapter ch-low">
+      <div class="ch-text ch-text--center">
+        <p class="ch-kicker">02 · Your library</p>
+        <h2 class="ch-title">Every album, in sleeves.</h2>
+        <p class="ch-lead">Your music folder, Spotify, a pasted YouTube playlist. Noctune finds them, stacks them, and keeps the covers.</p>
+      </div>
+    </div>
+    <div class="chapter ch-night">
+      <div class="ch-text ch-text--center">
+        <p class="ch-kicker">03 · Synced lyrics</p>
+        <p class="karaoke" data-karaoke aria-label="Words light up as they are sung."><span>Words</span> <span>light</span> <span>up</span> <span>as</span> <span>they’re</span> <span>sung.</span></p>
+        <p class="ch-lead">Timed lyrics are found online for every song and filled word by word, right over the music.</p>
+      </div>
+    </div>
+    <div class="chapter ch-left">
+      <div class="ch-text">
+        <p class="ch-kicker">04 · Official videos</p>
+        <h2 class="ch-title">The real video, under the lyrics.</h2>
+        <p class="ch-lead">Each song’s official music video plays at the best quality your screen allows. Spotify songs still count in your stats.</p>
+      </div>
+    </div>
+    <div class="chapter ch-end">
+      <p class="giant giant--front" aria-hidden="true">DOWNLOAD</p>
+      <div class="ch-text ch-text--center">
+        <h2 class="ch-title">Free, on three systems.</h2>
+        <div class="btn-row"><a class="btn btn--primary" href="#download" data-os-download>Download Noctune<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a></div>
+        <p class="ch-lead"><a class="link-under" href="#download">All builds and requirements</a></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="try" aria-labelledby="try-h">
+    <div class="wrap">
+      <div class="section-head"><h2 id="try-h">Try it right here</h2><p class="t-lead muted">This is the real app with its demo albums. Click it, then use the arrow keys, Enter and Escape.</p></div>
       <div class="hero__window app-window">
         <!-- the real app, built for the web with its demo library -->
         <div class="app-frame">
@@ -155,7 +264,7 @@
           <span class="keys" aria-hidden="true">Click, then ↑ ↓ Enter Esc</span>
         </div>
       </div>
-    </div></div>
+    </div>
   </section>
 
   <section class="section g2" id="sequence" aria-labelledby="sequence-h">
@@ -305,9 +414,9 @@
     var os = /Win/i.test(p) || /Windows/.test(ua) ? 'win' : /Mac/i.test(p) || /Macintosh/.test(ua) ? (/iPhone|iPad/.test(ua) || navigator.maxTouchPoints > 1 ? null : 'mac') : /Linux/i.test(p) && !/Android/i.test(ua) ? 'linux' : null;
     if (!os) return;
     var files = { win: ['Noctune-Setup.exe', 'Windows'], mac: ['Noctune-mac-arm64.dmg', 'macOS (Apple silicon)'], linux: ['Noctune-linux.AppImage', 'Linux'] };
-    var btn = document.querySelector('[data-os-download]'), note = document.querySelector('[data-os-note]');
-    if (!btn || !note) return;
-    btn.href = base + files[os][0];
+    var btns = document.querySelectorAll('[data-os-download]'), note = document.querySelector('[data-os-note]');
+    if (!btns.length || !note) return;
+    btns.forEach(function (b) { b.href = base + files[os][0]; });
     note.innerHTML = 'For ' + files[os][1] + (os === 'mac' ? ' · <a href="' + base + 'Noctune-mac-x64.dmg">Intel Mac</a>' : '') + ' · <a href="#download">Other systems</a>';
     note.hidden = false;
   })();

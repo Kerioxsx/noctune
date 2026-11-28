@@ -14,6 +14,12 @@ mkdirSync(out, { recursive: true });
 for (const f of ['index.html', 'privacy.html', 'favicon.png', 'share.jpg', 'app-icon.png']) if (existsSync(join(here, f))) cpSync(join(here, f), join(out, f));
 for (const d of ['fonts', 'shots']) cpSync(join(here, d), join(out, d), { recursive: true });
 cpSync(join(here, 'vendor'), join(out, 'assets'), { recursive: true });
+cpSync(join(here, 'scene.js'), join(out, 'scene.js'));
+// three.js for the 3D scroll story, served from the site itself (no CDN)
+const three = join(root, 'node_modules/three');
+mkdirSync(join(out, 'assets/three/addons/environments'), { recursive: true });
+cpSync(join(three, 'build/three.module.min.js'), join(out, 'assets/three/three.module.min.js'));
+cpSync(join(three, 'examples/jsm/environments/RoomEnvironment.js'), join(out, 'assets/three/addons/environments/RoomEnvironment.js'));
 
 // The live demo: the real app renderer with its demo library.
 const appDist = join(root, 'app/dist');
