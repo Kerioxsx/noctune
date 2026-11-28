@@ -120,7 +120,9 @@ interface Tokens {
 async function tokenRequest(url: string, body: Record<string, string>): Promise<Tokens> {
   const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: new URLSearchParams(body) });
   if (!res.ok) throw new Error(`Token request was refused (${res.status}).`);
-  const j = (await res.json()) as { access_token: string; refresh_token?: string; expires_in: number };
+  const j = (await res.json().catch(() => {
+    throw new Error('The sign-in service sent an unreadable answer. Try again.');
+  })) as { access_token: string; refresh_token?: string; expires_in: number };
   return { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Date.now() + (j.expires_in - 60) * 1000 };
 }
 
