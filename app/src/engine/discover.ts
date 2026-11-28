@@ -58,6 +58,11 @@ export function notePlayback(t: LibraryTrack | null, time: number, token: number
   void bridge.store.set('plays', plays);
 }
 
+/** Songs listened to so far (each counted listen). */
+export function playCount() {
+  return Object.values(plays).reduce((n, p) => n + p.n, 0);
+}
+
 /** Artists you listen to most, recent plays weighing more; your library when there is no history yet. */
 export function topArtists(n: number): string[] {
   const score = new Map<string, number>();

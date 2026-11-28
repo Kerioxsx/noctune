@@ -3,6 +3,7 @@ import { useStore, SETTINGS_TABS, DEFAULT_KEYMAP, DEFAULT_SETTINGS, applyLibrary
 import { useActions, captureNextKey } from '../engine/input';
 import { play } from '../engine/sound';
 import { importYouTubePlaylist } from '../engine/youtubeImport';
+import { TIP_URL } from './Notifier';
 import { audio, EQ_BANDS, EQ_PRESETS } from '../engine/audio';
 import { bridge, isDesktop } from '../lib/bridge';
 import type { ProviderStatus, ScanReport } from '../lib/types';
@@ -200,9 +201,19 @@ function GeneralTab() {
       </Group>
       <Group title="About">
         <AboutRow />
+        <SupportRow />
         <div className="row"><div className="row-l"><span>Troubleshooting</span><small>No sound: check the system output device and that the volume slider is above 0. Video will not play: the format may be unsupported on this OS; MP4 (H.264/AAC) works everywhere.</small></div></div>
       </Group>
     </>
+  );
+}
+
+function SupportRow() {
+  return (
+    <div className="row">
+      <div className="row-l"><span>Buy me a coffee</span><small>Noctune is free and made by one person. If you enjoy it, a coffee helps keep it going (Cash App).</small></div>
+      <div className="row-r"><button className="btn" onClick={() => void bridge.openExternal(TIP_URL)}>☕ Buy me a coffee</button></div>
+    </div>
   );
 }
 
