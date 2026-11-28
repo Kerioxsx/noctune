@@ -472,6 +472,7 @@ export function App() {
                       <div className="a">{front.subtitle}{front.source && front.source !== 'demo' ? ` · ${front.source}` : front.source === 'demo' ? ' · demo' : ''}</div>
                     </div>
                   )}
+                  <NowPlayingBar onOpen={() => { play('confirm'); go('player'); }} />
                   <div className="shelf-switch ui-text" role="group" aria-label="Shelf">
                     <button aria-pressed={shelf === 'albums'} onClick={() => switchShelf('albums')}>Albums</button>
                     <button aria-pressed={shelf === 'playlists'} onClick={() => switchShelf('playlists')}>Playlists</button>
@@ -550,6 +551,28 @@ export function App() {
     </div>
   );
 }
+
+/** What is playing right now, with a way back to the player that does not restart the song. */
+function NowPlayingBar({ onOpen }: { onOpen: () => void }) {
+  const track = useStore((st) => (st.index >= 0 ? st.tracks[st.queue[st.index]] : undefined));
+  const playing = useStore((st) => st.playing);
+  if (!track) return null;
+  return (
+    <div className="now-bar ui-text">
+      <button className="now-open" onClick={onOpen} aria-label={`Now playing: ${track.title} by ${track.artist}. Open the player`} title="Open the player (V)">
+        {track.artwork ? <img src={track.artwork} alt="" width={40} height={40} /> : <span className="art" aria-hidden />}
+        <span className="txt">
+          <small>{playing ? 'Now playing' : 'Paused'}</small>
+          <b>{track.title}</b>
+          <span>{track.artist}</span>
+        </span>
+      </button>
+      <button className="now-toggle" onClick={() => controller.toggle()} aria-label={playing ? 'Pause' : 'Play'}>{playing ? <PauseGlyph /> : <PlayGlyph />}</button>
+    </div>
+  );
+}
+const PlayGlyph = () => <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" /></svg>;
+const PauseGlyph = () => <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden><path d="M7 5.5h3.5v13H7zM13.5 5.5H17v13h-3.5z" fill="currentColor" /></svg>;
 
 function InfoPanel({ screen, item }: { screen: string; item?: StackItem }) {
   const shuffle = useStore((s) => s.shuffle);

@@ -136,6 +136,7 @@ class SpotifyBackend implements Backend {
 
   async load(t: LibraryTrack, autoplay: boolean, startAt: number) {
     if (!t.providerUri) throw new Error('This Spotify item has no playable reference.');
+    this.detachVideo(); // the previous song's video must not stay up
     this.uri = t.providerUri;
     this.song = t.duration ?? 0;
     this.state = { active: true, playing: autoplay, positionMs: startAt * 1000, durationMs: (t.duration ?? 0) * 1000 };
@@ -163,6 +164,14 @@ class SpotifyBackend implements Backend {
     } catch {
       yt.onFollowerFail?.();
     }
+  }
+  private detachVideo() {
+    if (!this.withVideo && !controller.youtube.follower) return;
+    controller.youtube.stop();
+    controller.youtube.follower = false;
+    controller.youtube.onFollowerFail = null;
+    this.withVideo = false;
+    useStore.setState({ spotifyVideo: false });
   }
   /** Music videos often start with an intro: the song begins this many seconds in. */
   private videoLead() {
@@ -239,13 +248,7 @@ class SpotifyBackend implements Backend {
   }
   stop() {
     clearInterval(this.poll);
-    if (this.withVideo || controller.youtube.follower) {
-      controller.youtube.stop();
-      controller.youtube.follower = false;
-      controller.youtube.onFollowerFail = null;
-      this.withVideo = false;
-      useStore.setState({ spotifyVideo: false });
-    }
+    this.detachVideo();
     // switching to a video or a local file: Spotify must not keep playing underneath
     if (this.state.playing) void bridge.providers.remote({ op: 'pause' }).catch(() => undefined);
     this.state.playing = false;
@@ -401,7 +404,7 @@ class YouTubeBackend implements Backend {
     this.mode = 'embed';
     this.info = { currentTime: startAt, duration: t.duration ?? 0, loaded: 0, at: performance.now(), state: -1 };
     const f = document.createElement('iframe');
-    const q = new URLSearchParams({ enablejsapi: '1', controls: '0', rel: '0', playsinline: '1', iv_load_policy: '3', cc_load_policy: '0', autoplay: autoplay ? '1' : '0', start: String(Math.floor(startAt)) });
+    const q = new URLSearchParams({ enablejsapi: '1', controls: '0', rel: '0', playsinline: '1', iv_load_policy: '3', cc_load_policy: '0', autoplay: autoplay ? '1' : '0', start: String(Math.floor(startAt)), ...(this.follower ? { mute: '1' } : {}) });
     f.src = `${YT_ORIGIN}/embed/${t.youtubeId}?${q}`;
     f.allow = 'autoplay; encrypted-media; fullscreen';
     f.referrerPolicy = 'strict-origin-when-cross-origin';
@@ -895,7 +898,7 @@ class Controller {
           const st = useStore.getState();
           useStore.setState({ tracks: { ...st.tracks, [cur.id]: viaVideo } });
           if (await this.loadTrack(viaVideo, true, at)) {
-            useStore.setState({ error: null, notice: { text: `${msg.replace(/\.$/, '')} Playing the official video instead; this play does not count in your Spotify stats.` } });
+            useStore.setState({ error: null }); // quietly: the song just keeps playing
             return;
           }
         }
