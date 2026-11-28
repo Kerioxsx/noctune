@@ -99,3 +99,7 @@
 .pl-history { font-size: 11px; color: var(--cream-dim); line-height: 1.6; }
 
 .bg-thumb { width: 64px; height: 36px; object-fit: cover; border-radius: 3px; border: 1.5px solid var(--line-soft); }
+
+.yt-import .row-r { display: flex; gap: 8px; align-items: center; }
+.yt-import input[type='url'] { width: 260px; height: 30px; padding: 0 10px; border: 1.5px solid var(--line-soft); border-radius: 5px; background: rgba(5, 6, 4, 0.4); color: var(--cream); font: 12px var(--mono); }
+.yt-import input[type='url']:focus-visible { outline: none; border-color: var(--cream); }

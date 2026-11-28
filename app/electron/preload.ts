@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('noctune', {
     releaseSongs: (key: string) => invoke('discover:releaseSongs', key),
   },
   youtube: {
+    playlist: (input: string) => invoke('youtube:playlist', input),
     status: () => invoke('youtube:status'),
     signIn: () => invoke('youtube:signIn'),
     signOut: () => invoke('youtube:signOut'),

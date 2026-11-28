@@ -343,13 +343,14 @@ async function loadDemo(): Promise<{ tracks: LibraryTrack[]; albums: LibraryAlbu
 }
 
 export async function boot() {
-  const [settingsRaw, profileRaw, playlistsRaw, index, demo, providers] = await Promise.all([
+  const [settingsRaw, profileRaw, playlistsRaw, index, demo, providers, ytRaw] = await Promise.all([
     bridge.store.get<Settings>('settings', DEFAULT_SETTINGS),
     bridge.store.get<Profile>('profile', { name: 'Player 1', account: null }),
     bridge.store.get<Playlist[]>('playlists', []),
     bridge.library.get(),
     loadDemo().catch(() => ({ tracks: [], albums: [] })),
     bridge.providers.status().catch(() => [] as ProviderStatus[]),
+    bridge.store.get<Record<string, LibraryTrack>>('youtube-tracks', {}).catch(() => ({})),
   ]);
   // Stored values are untrusted: keep only the right shapes so a damaged file never breaks start-up.
   const obj = <T,>(v: unknown, d: T): T => (v && typeof v === 'object' && !Array.isArray(v) ? (v as T) : d);
@@ -390,6 +391,10 @@ export async function boot() {
   merged.layout.offsets = offs;
   const tracks: Record<string, LibraryTrack> = {};
   for (const t of [...demo.tracks, ...index.tracks]) tracks[t.id] = applyLinks(t, merged);
+  // songs imported from YouTube playlists (kept so those playlists still play after a restart)
+  for (const t of Object.values(ytRaw && typeof ytRaw === 'object' ? (ytRaw as Record<string, LibraryTrack>) : {})) {
+    if (t && typeof t.id === 'string' && t.id.startsWith('youtube:') && typeof t.youtubeId === 'string' && /^[\w-]{11}$/.test(t.youtubeId)) tracks[t.id] = { ...t, source: 'youtube', available: true };
+  }
   // Real libraries come first; the demo shelf sits after them.
   const albums = [...index.albums, ...demo.albums];
   useStore.setState({

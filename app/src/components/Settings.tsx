@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore, SETTINGS_TABS, DEFAULT_KEYMAP, DEFAULT_SETTINGS, applyLibrary, loadProviders, saveProfile, type SettingsTab, type Action } from '../store';
 import { useActions, captureNextKey } from '../engine/input';
 import { play } from '../engine/sound';
+import { importYouTubePlaylist } from '../engine/youtubeImport';
 import { audio, EQ_BANDS, EQ_PRESETS } from '../engine/audio';
 import { bridge, isDesktop } from '../lib/bridge';
 import type { ProviderStatus, ScanReport } from '../lib/types';
@@ -374,6 +375,8 @@ function ProviderCard({ p }: { p: ProviderStatus }) {
 function YouTubeRow() {
   const notify = useStore((s) => s.notify);
   const [on, setOn] = useState(false);
+  const [link, setLink] = useState('');
+  const [importing, setImporting] = useState(false);
   useEffect(() => {
     if (isDesktop) void bridge.youtube.status().then(setOn).catch(() => setOn(false));
   }, []);
@@ -384,6 +387,24 @@ function YouTubeRow() {
         <span className="pill on">Official videos on</span>
       </header>
       <p className="note">Each song’s official music video plays automatically, in YouTube’s own player, at the best quality your screen allows. Noctune does not sign in to YouTube: Google blocks signing in from inside apps, so videos play signed out and YouTube may show its ads, as on youtube.com. Turn videos off in Settings → Play official music videos.</p>
+      <form className="row yt-import" onSubmit={(e) => {
+        e.preventDefault();
+        if (!link.trim() || importing) return;
+        setImporting(true);
+        void importYouTubePlaylist(link)
+          .then((r) => {
+            notify(`${r.updated ? 'Updated' : 'Added'} “${r.title}”: ${r.count} song${r.count === 1 ? '' : 's'}. Find it in Playlists.`);
+            setLink('');
+          })
+          .catch((err) => notify((err as Error).message, 'error'))
+          .finally(() => setImporting(false));
+      }}>
+        <div className="row-l"><span>Import a YouTube playlist</span><small>Paste the link of a Public or Unlisted playlist. It becomes a Noctune playlist; importing it again brings in new songs.</small></div>
+        <div className="row-r">
+          <input type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://youtube.com/playlist?list=…" aria-label="YouTube playlist link" spellCheck={false} autoComplete="off" />
+          <button className="btn primary" type="submit" disabled={!link.trim() || importing || !isDesktop}>{importing ? 'Importing…' : 'Import'}</button>
+        </div>
+      </form>
       {on && (
         <div className="row end">
           <button className="btn" onClick={() => void bridge.youtube.signOut().then(() => { setOn(false); notify('YouTube data cleared.'); })}>Clear YouTube data</button>

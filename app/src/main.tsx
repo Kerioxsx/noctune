@@ -59,10 +59,13 @@ function startDiscovery() {
   window.setInterval(() => void releases(), 12 * 3_600_000);
   // an update is ready to install
   let toldAbout = '';
-  bridge.updates.onState((u) => {
+  const onUpdate = (u: Awaited<ReturnType<typeof bridge.updates.state>>) => {
     if (u.status === 'available' && u.version !== toldAbout) {
       toldAbout = u.version;
       pushAlert({ id: `update:${u.version}`, kind: 'update', title: `Noctune ${u.version} is out`, text: 'Update now; it installs from inside the app.' });
     }
-  });
+  };
+  bridge.updates.onState(onUpdate);
+  // an update found before this window was listening still gets its pop-up
+  void bridge.updates.state().then(onUpdate).catch(() => undefined);
 }
