@@ -143,7 +143,8 @@ class SpotifyBackend implements Backend {
     this.at = performance.now();
     if (autoplay) await spotifyPlay([t.providerUri], Math.round(startAt * 1000));
     clearInterval(this.poll);
-    this.poll = window.setInterval(() => void this.refresh(), 1000);
+    // Spotify limits how often apps may ask; the clock runs on its own between checks
+    this.poll = window.setInterval(() => void this.refresh(), 3000);
     useStore.setState({ playing: autoplay, buffering: false });
     if (t.youtubeId) void this.attachVideo(t);
   }
@@ -186,7 +187,9 @@ class SpotifyBackend implements Backend {
     if (this.state.playing) yt.play();
     else yt.pause();
   }
+  private quietUntil = 0;
   private async refresh() {
+    if (performance.now() < this.quietUntil) return;
     try {
       const s = await bridge.providers.remote({ op: 'state' });
       if (!s) return;
@@ -210,7 +213,11 @@ class SpotifyBackend implements Backend {
         }
       }
     } catch (e) {
-      controller.fail((e as Error).message, { recover: false });
+      // A missed position check is harmless while the song plays: wait and try again quietly.
+      // Only a lost sign-in needs the listener's attention.
+      const msg = (e as Error).message;
+      if (/sign-in expired|revoked|not connected/i.test(msg)) controller.fail(msg, { recover: false });
+      else this.quietUntil = performance.now() + (/rate limit/i.test(msg) ? 15_000 : 5_000);
     }
   }
   async play() {
@@ -223,13 +230,13 @@ class SpotifyBackend implements Backend {
     this.state.positionMs = this.time() * 1000;
     this.state.playing = false;
     if (this.withVideo) controller.youtube.pause();
-    void bridge.providers.remote({ op: 'pause' }).catch((e) => controller.fail((e as Error).message, { recover: false }));
+    void bridge.providers.remote({ op: 'pause' }).catch((e) => !/rate limit/i.test((e as Error).message) && controller.fail((e as Error).message, { recover: false }));
   }
   seek(t: number) {
     this.state.positionMs = t * 1000;
     this.at = performance.now();
     if (this.withVideo) controller.youtube.seek(t + this.videoLead());
-    void bridge.providers.remote({ op: 'seek', ms: t * 1000 }).catch((e) => controller.fail((e as Error).message, { recover: false }));
+    void bridge.providers.remote({ op: 'seek', ms: t * 1000 }).catch((e) => !/rate limit/i.test((e as Error).message) && controller.fail((e as Error).message, { recover: false }));
   }
   private volTimer: number | undefined;
   setVolume(v: number, muted: boolean) {
