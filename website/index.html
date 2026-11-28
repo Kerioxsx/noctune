@@ -147,6 +147,8 @@
   #try .muted { color: rgba(236, 230, 207, 0.72); }
   .tip-note { position: fixed; left: 16px; bottom: 16px; z-index: 60; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 32px); padding: 10px 10px 10px 14px; border: 1px solid rgba(236, 230, 207, 0.22); border-radius: 10px; background: rgba(11, 13, 9, 0.92); color: #ece6cf; font: 13px/1.4 var(--font-text); box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3); opacity: 0; transform: translateY(8px); transition: opacity 250ms ease, transform 250ms ease; }
   .tip-note.in { opacity: 1; transform: none; }
+  .tip-note > span { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .tip-note .cup { display: inline-block; flex: none; color: #c9d66a; }
   .tip-note a { color: #c9d66a; text-decoration: underline; text-underline-offset: 3px; }
   .tip-note button { width: 28px; height: 28px; flex: none; border: 0; border-radius: 6px; background: transparent; color: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
   .tip-note button:hover { background: rgba(236, 230, 207, 0.1); }
@@ -409,7 +411,7 @@
         <div class="span-2 footer__col"><h3>Project</h3><ul><li><a href="https://github.com/kerioxsx/noctune">GitHub</a></li><li><a href="https://github.com/kerioxsx/noctune/issues">Report a bug</a></li></ul></div>
       </div>
       <div class="footer__legal">
-        <span>&copy; 2026 Noctune &nbsp; <a href="privacy.html">Privacy</a> &nbsp; <a href="https://cash.app/$SkyTGQ" target="_blank" rel="noopener">Tip on Cash App</a></span>
+        <span>&copy; 2026 Noctune &nbsp; <a href="privacy.html">Privacy</a> &nbsp; <a href="https://cash.app/$SkyTGQ" target="_blank" rel="noopener">Buy me a coffee</a></span>
         <span class="credits">Demo music, video and covers were made for Noctune. Service names and logos belong to their owners.</span>
       </div>
     </div>
@@ -431,8 +433,8 @@
     note.hidden = false;
   })();
 </script>
-<aside class="tip-note" id="tip-note" hidden aria-label="Support Noctune">
-  <span>Noctune is free. Like it? <a href="https://cash.app/$SkyTGQ" target="_blank" rel="noopener">Leave a tip on Cash App</a></span>
+<aside class="tip-note" id="tip-note" hidden aria-label="Buy me a coffee">
+  <span><svg class="cup" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 8h11v6a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8.5 3.5c0 1 1 1.2 1 2.2M12 3.5c0 1 1 1.2 1 2.2"/></svg>Enjoying Noctune? <a href="https://cash.app/$SkyTGQ" target="_blank" rel="noopener">Buy me a coffee</a></span>
   <button type="button" aria-label="Close" data-tip-close>×</button>
 </aside>
 <script>

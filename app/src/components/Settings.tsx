@@ -211,8 +211,8 @@ function GeneralTab() {
 function SupportRow() {
   return (
     <div className="row">
-      <div className="row-l"><span>Support Noctune</span><small>Noctune is free and made by one person. If you enjoy it, a tip helps keep it going.</small></div>
-      <div className="row-r"><button className="btn" onClick={() => void bridge.openExternal(TIP_URL)}>Tip on Cash App</button></div>
+      <div className="row-l"><span>Buy me a coffee</span><small>Noctune is free and made by one person. If you enjoy it, a coffee helps keep it going (Cash App).</small></div>
+      <div className="row-r"><button className="btn" onClick={() => void bridge.openExternal(TIP_URL)}>☕ Buy me a coffee</button></div>
     </div>
   );
 }

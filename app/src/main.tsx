@@ -54,7 +54,7 @@ function startDiscovery() {
     const st = useStore.getState();
     if (st.settings.tipAsked || playCount() < 15 || st.screen === 'player') return;
     st.updateSettings((x) => (x.tipAsked = true));
-    pushAlert({ id: 'tip', kind: 'tip', title: 'Enjoying Noctune?', text: 'It is free and made by one person. A tip helps keep it going.' }, true);
+    pushAlert({ id: 'tip', kind: 'tip', title: 'Buy me a coffee?', text: 'Noctune is free and made by one person. If you enjoy it, a coffee helps keep it going.' }, true);
   }, 60_000);
   window.setInterval(() => void refreshFeed(), 3 * 3_600_000);
   const releases = async () => {
