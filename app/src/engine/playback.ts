@@ -200,12 +200,24 @@ class SpotifyBackend implements Backend {
     else yt.pause();
   }
   private quietUntil = 0;
+  private endTimer: number | undefined;
+  /** One extra check right after the song should end, so the next one starts on time. */
+  private armEndCheck() {
+    clearTimeout(this.endTimer);
+    if (!this.state.playing || !this.state.durationMs) return;
+    const left = this.state.durationMs - this.time() * 1000;
+    if (left > 0 && left < 10_000) this.endTimer = window.setTimeout(() => void this.refresh(), left + 400);
+  }
   private async refresh() {
     if (performance.now() < this.quietUntil) return;
     try {
       const s = await bridge.providers.remote({ op: 'state' });
       if (!s) return;
-      if (s.uri && s.uri !== this.uri && this.state.playing && this.state.positionMs > this.state.durationMs - 2500) {
+      // Did the song end since the last check? (checks are seconds apart, so judge by where the clock says we are)
+      const wasNearEnd = this.state.playing && this.state.durationMs > 0 && this.time() * 1000 > this.state.durationMs - 4000;
+      const movedOn = !!s.uri && s.uri !== this.uri; // Spotify went on to something else
+      const stoppedAtEnd = s.uri === this.uri && !s.playing && (s.positionMs < 1500 || s.positionMs > s.durationMs - 1500);
+      if (wasNearEnd && (movedOn || stoppedAtEnd)) {
         controller.handleEnded();
         return;
       }
@@ -213,6 +225,7 @@ class SpotifyBackend implements Backend {
       this.at = performance.now();
       useStore.setState({ playing: s.playing });
       this.syncVideo();
+      this.armEndCheck();
       if (!s.active && this.state.playing && !this.reviving) {
         // Spotify was closed mid-song: bring a device back and carry on from here.
         this.reviving = true;
@@ -267,6 +280,7 @@ class SpotifyBackend implements Backend {
   }
   stop() {
     clearInterval(this.poll);
+    clearTimeout(this.endTimer);
     this.detachVideo();
     // switching to a video or a local file: Spotify must not keep playing underneath
     if (this.state.playing) void bridge.providers.remote({ op: 'pause' }).catch(() => undefined);
@@ -909,6 +923,11 @@ class Controller {
    * the error shown.
    */
   fail(msg: string, opts: { video?: boolean; recover?: boolean } = {}) {
+    // A garbled reply from a service (not valid JSON) is not something to show; the next check fixes it.
+    if (/JSON|Unexpected (token|end)|non-whitespace/i.test(msg)) {
+      console.warn('[playback] ignored unreadable reply:', msg);
+      return;
+    }
     if (opts.recover !== false && !this.recovering) {
       void this.recover(msg, !!opts.video);
       return;
