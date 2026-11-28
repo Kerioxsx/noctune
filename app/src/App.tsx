@@ -18,6 +18,7 @@ import { PlaylistEditor } from './components/PlaylistEditor';
 import { Welcome } from './components/Welcome';
 import { UpdateNotice } from './components/UpdateNotice';
 import { Notifier } from './components/Notifier';
+import { LayoutEditor, LayoutStyle } from './components/LayoutEditor';
 import { refreshFeed } from './engine/discover';
 import { isDesktop } from './lib/bridge';
 import { Cross, Circle, Triangle, Square, Shuffle, Sparkle } from './components/Icons';
@@ -427,13 +428,14 @@ export function App() {
   return (
     <div className="viewport">
       <div
-        className={`stage${glitch ? ' glitching' : ''}${reduced ? ' reduced' : ''}${fxOn && settings.effects.chroma ? ' chroma' : ''}${settings.highContrast ? ' high-contrast' : ''}${settings.focusAlways ? ' focus-always' : ''}`}
+        className={`stage${glitch ? ' glitching' : ''}${reduced ? ' reduced' : ''}${fxOn && settings.effects.chroma ? ' chroma' : ''}${settings.highContrast ? ' high-contrast' : ''}${settings.focusAlways ? ' focus-always' : ''}${s.layoutEdit ? ' arranging' : ''}${settings.layout.stack === 'horizontal' ? ' stack-h' : ''}`}
         data-tone-status={screen === 'launch' ? 'dark' : tones.status}
         data-tone-hud={tones.hud}
         data-tone-prompt={screen === 'launch' ? 'dark' : tones.prompt}
         data-tone-mini={tones.mini}
         style={{ transform: `translate(-50%, -50%) scale(${scale})`, ['--scan' as string]: fxOn && settings.effects.vhs ? settings.effects.scanlineStrength : 0, ['--anim' as string]: anim, ['--fx' as string]: fxOn ? settings.effects.intensity : 0, ['--text-scale' as string]: settings.textScale }}
       >
+        <LayoutStyle />
         <div className="stage-content">
           <Background night={screen === 'launch'} dim={settingsOpen} halftoneOn={settings.effects.halftone} bg={settings.background} onTones={setTones} />
           {screen === 'loading' && (
@@ -451,6 +453,7 @@ export function App() {
               onSelect={(i) => { setSel(i); play('tick'); }}
               onStep={step}
               onOpen={() => (screen === 'library' ? void openItem() : front && launch(rowsFor(front).map((r) => r.trackId), 0))}
+              horizontal={settings.layout.stack === 'horizontal'}
             />
           )}
 
@@ -546,6 +549,7 @@ export function App() {
           {menu && <Menu items={menu.items} x={menu.x} y={menu.y} onClose={() => setMenu(null)} />}
           {s.toast && <div className={`toast ${s.toast.tone}`} role="status">{s.toast.text}</div>}
         </div>
+        <LayoutEditor scale={scale} />
         <Effects fx={settings.effects} reduced={reduced} />
       </div>
     </div>

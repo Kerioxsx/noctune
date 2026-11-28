@@ -540,7 +540,7 @@ export function Player({ visible, onBack, onQueue, onMenu, fullscreen }: { visib
           </button>
           <button className="ctl" onClick={() => updateSettings((s) => (s.lyrics.show = !s.lyrics.show))} aria-pressed={settings.lyrics.show} aria-label="Show lyrics" title="Lyrics"><I.Lyrics /></button>
           <button className="ctl" onClick={onQueue} aria-label="Queue" title="Queue (I)"><I.List /></button>
-          <div className="vol">
+          <div className={`vol${settings.layout.volume === 'vertical' ? ' vertical' : ''}`}>
             <button className="ctl" onClick={() => { updateSettings((s) => (s.muted = !s.muted)); queueMicrotask(() => controller.applyVolume()); }} aria-label={settings.muted ? 'Unmute' : 'Mute'} title="Mute (0)">
               <I.Volume level={vol === 0 ? 0 : vol < 0.5 ? 0.4 : 1} />
             </button>

@@ -8,8 +8,8 @@ export type Screen = 'library' | 'confirm' | 'launch' | 'loading' | 'player' | '
 export type Shelf = 'albums' | 'playlists' | 'feed';
 /** off: in order · shuffle: every song of the album/playlist once, random order · magic: shuffle plus songs you may like */
 export type ShuffleMode = 'off' | 'shuffle' | 'magic';
-export type SettingsTab = 'equalizer' | 'settings' | 'accessibility' | 'connections' | 'account';
-export const SETTINGS_TABS: SettingsTab[] = ['equalizer', 'settings', 'accessibility', 'connections', 'account'];
+export type SettingsTab = 'equalizer' | 'settings' | 'layout' | 'accessibility' | 'connections' | 'account';
+export const SETTINGS_TABS: SettingsTab[] = ['equalizer', 'settings', 'layout', 'accessibility', 'connections', 'account'];
 
 export type Action =
   | 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'info' | 'options' | 'settings'
@@ -44,6 +44,12 @@ export const DEFAULT_KEYMAP: Record<Action, string[]> = {
   tabNext: ['e'],
 };
 
+export interface LayoutSettings {
+  stack: 'vertical' | 'horizontal';
+  volume: 'horizontal' | 'vertical';
+  offsets: Record<string, { x: number; y: number }>;
+}
+
 export interface BackgroundSettings {
   kind: 'city' | 'custom';
   url?: string;
@@ -69,6 +75,8 @@ export interface Settings {
   sort: 'library' | 'title' | 'artist' | 'source' | 'year';
   repeat: RepeatMode;
   shuffle?: ShuffleMode;
+  /** where things sit on screen: moved pieces (stage pixels) and slider directions */
+  layout: LayoutSettings;
   /** Spotify songs play on Spotify (counted in Spotify stats), with the video silent on top */
   spotifyStats: boolean;
   /** pop-up when a favourite artist releases something */
@@ -104,6 +112,7 @@ export const DEFAULT_SETTINGS: Settings = {
   repeatPersist: true,
   releaseAlerts: true,
   spotifyStats: true,
+  layout: { stack: 'vertical', volume: 'horizontal', offsets: {} },
   resumeSession: true,
   volume: 0.85,
   muted: false,
@@ -190,6 +199,8 @@ interface State {
   adShowing: boolean;
   /** a Spotify song is playing with its official video silently on top */
   spotifyVideo: boolean;
+  /** moving things around: which screen is being arranged */
+  layoutEdit: 'library' | 'player' | null;
   repeat: RepeatMode;
 
   set: (p: Partial<State>) => void;
@@ -232,6 +243,7 @@ export const useStore = create<State>((set, get) => ({
   notice: null,
   adShowing: false,
   spotifyVideo: false,
+  layoutEdit: null,
   repeat: 'off',
   set: (p) => set(p),
   updateSettings: (fn) => {
@@ -345,7 +357,7 @@ export async function boot() {
   const profileObj = obj<Partial<Profile>>(profileRaw, {});
   const profile: Profile = { name: typeof profileObj.name === 'string' && profileObj.name ? profileObj.name : 'Player 1', avatar: typeof profileObj.avatar === 'string' ? profileObj.avatar : undefined, account: null };
   const playlists = (Array.isArray(playlistsRaw) ? playlistsRaw : []).filter((p): p is Playlist => !!p && typeof p === 'object' && typeof (p as Playlist).id === 'string' && Array.isArray((p as Playlist).entries)).map((p) => ({ ...p, title: typeof p.title === 'string' ? p.title : 'Untitled playlist', description: typeof p.description === 'string' ? p.description : '', cover: p.cover && typeof p.cover === 'object' ? p.cover : { kind: 'auto' as const } }));
-  const merged: Settings = { ...DEFAULT_SETTINGS, ...settings, background: { ...DEFAULT_SETTINGS.background, ...settings.background }, effects: { ...DEFAULT_SETTINGS.effects, ...settings.effects }, sound: { ...DEFAULT_SETTINGS.sound, ...settings.sound }, lyrics: { ...DEFAULT_SETTINGS.lyrics, ...settings.lyrics }, eq: { ...DEFAULT_SETTINGS.eq, ...settings.eq }, keymap: { ...DEFAULT_KEYMAP, ...settings.keymap } };
+  const merged: Settings = { ...DEFAULT_SETTINGS, ...settings, background: { ...DEFAULT_SETTINGS.background, ...settings.background }, effects: { ...DEFAULT_SETTINGS.effects, ...settings.effects }, sound: { ...DEFAULT_SETTINGS.sound, ...settings.sound }, lyrics: { ...DEFAULT_SETTINGS.lyrics, ...settings.lyrics }, eq: { ...DEFAULT_SETTINGS.eq, ...settings.eq }, keymap: { ...DEFAULT_KEYMAP, ...settings.keymap }, layout: { ...DEFAULT_SETTINGS.layout, ...settings.layout } };
   if (!Array.isArray(merged.eq.gains) || merged.eq.gains.length !== DEFAULT_SETTINGS.eq.gains.length || merged.eq.gains.some((g) => typeof g !== 'number')) merged.eq = { ...DEFAULT_SETTINGS.eq };
   for (const k of Object.keys(DEFAULT_KEYMAP) as Action[]) if (!Array.isArray(merged.keymap[k])) merged.keymap[k] = DEFAULT_KEYMAP[k];
   if (!merged.videoLinks || typeof merged.videoLinks !== 'object') merged.videoLinks = {};
@@ -369,6 +381,13 @@ export async function boot() {
     merged.settingsVersion = 4;
   }
   if (!['auto', 'show', 'hide'].includes(merged.demos)) merged.demos = 'auto';
+  if (merged.layout.stack !== 'horizontal') merged.layout.stack = 'vertical';
+  if (merged.layout.volume !== 'vertical') merged.layout.volume = 'horizontal';
+  const offs: LayoutSettings['offsets'] = {};
+  for (const [k, v] of Object.entries(merged.layout.offsets && typeof merged.layout.offsets === 'object' ? merged.layout.offsets : {})) {
+    if (v && Number.isFinite(v.x) && Number.isFinite(v.y)) offs[k] = { x: Math.max(-1280, Math.min(1280, v.x)), y: Math.max(-720, Math.min(720, v.y)) };
+  }
+  merged.layout.offsets = offs;
   const tracks: Record<string, LibraryTrack> = {};
   for (const t of [...demo.tracks, ...index.tracks]) tracks[t.id] = applyLinks(t, merged);
   // Real libraries come first; the demo shelf sits after them.

@@ -16,6 +16,13 @@ const DEPTH = [
   { y: 22, s: 0.34 },
 ];
 const VISIBLE = 5;
+/** Side-by-side variant: the same depth, with each card behind peeking out to the right. */
+const sideSlot = (r: number) => {
+  if (r < 0) return { x: -150, y: 250, s: 1.02 };
+  const s = DEPTH[Math.min(r, DEPTH.length - 1)].s;
+  const right = 497 + r * 62; // right edge of the card on stage
+  return { x: right - 215 * s - 282, y: 680 - 430 * s, s };
+};
 
 /** Stable hue per title so albums without artwork still read as different sleeves. */
 const hue = (t: string) => {
@@ -42,11 +49,12 @@ interface Props {
   onSelect: (i: number) => void;
   onStep: (d: 1 | -1) => void;
   onOpen: () => void;
+  horizontal?: boolean;
 }
 
-export const AlbumStack = memo(function AlbumStack({ items, sel, phase, hideCards, spinning, onSelect, onStep, onOpen }: Props) {
+export const AlbumStack = memo(function AlbumStack({ items, sel, phase, hideCards, spinning, onSelect, onStep, onOpen, horizontal = false }: Props) {
   const n = items.length;
-  const drag = useRef<{ y: number; t: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; t: number } | null>(null);
   const wheelAt = useRef(0);
   const [failed, setFailed] = useState<Record<string, boolean>>({});
 
@@ -68,21 +76,23 @@ export const AlbumStack = memo(function AlbumStack({ items, sel, phase, hideCard
         wheelAt.current = now;
         onStep(e.deltaY < 0 ? 1 : -1);
       }}
-      onPointerDown={(e) => (drag.current = { y: e.clientY, t: performance.now() })}
+      onPointerDown={(e) => (drag.current = { x: e.clientX, y: e.clientY, t: performance.now() })}
       onPointerUp={(e) => {
         const st = drag.current;
         drag.current = null;
         if (!st) return;
         const dy = e.clientY - st.y;
-        if (Math.abs(dy) > 36) onStep(dy < 0 ? 1 : -1);
+        const dx = e.clientX - st.x;
+        if (horizontal && Math.abs(dx) > 36) onStep(dx < 0 ? 1 : -1);
+        else if (Math.abs(dy) > 36) onStep(dy < 0 ? 1 : -1);
       }}
     >
       {items.map((it, i) => {
         const r = slot(i);
         const hidden = r < 0 || r >= VISIBLE;
-        const pos = r < 0 ? { y: 520, s: 1.02 } : DEPTH[Math.min(r, DEPTH.length - 1)];
+        const pos = horizontal ? sideSlot(r) : r < 0 ? { x: 0, y: 520, s: 1.02 } : { x: 0, ...DEPTH[Math.min(r, DEPTH.length - 1)] };
         const front = r === 0;
-        const dx = front && phase !== 'hidden' && phase !== 'loading' ? -8 : 0;
+        const dx = pos.x + (front && phase !== 'hidden' && phase !== 'loading' ? -8 : 0);
         return (
           <div
             key={it.id}

@@ -86,6 +86,10 @@ When a track can't play from its source (moved file, preview-only, blocked, no d
 
 Sign-in happens on each service's own page in your browser. Tokens are encrypted with the OS keychain (Keychain, DPAPI, libsecret/KWallet) and never reach the renderer.
 
+### Layout
+
+Settings → Layout: **Move things** on the library screen or the player and drag any piece (album stack, Now playing, info panel, heading, shelf switch, clock, lyrics, controls) anywhere; arrow keys nudge it. The album stack can stand vertical or lie side by side, and the volume slider can be horizontal or pop up vertically. Reset puts everything back.
+
 ### Background and effects
 
 Settings → Settings → Background: the halftone city or your own picture or animated GIF, with an optional print look. Interface ink switches between light and dark to stay readable on whatever is behind it. The VHS effect (scanlines and a rolling tracking band), grain, vignette and transition glitches can each be turned off; reduced motion follows the system setting.

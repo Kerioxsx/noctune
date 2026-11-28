@@ -8,7 +8,7 @@ import type { ProviderStatus, ScanReport } from '../lib/types';
 import { chooseBackground } from '../lib/background';
 import { useUpdateState, updateCopy } from './UpdateNotice';
 
-const TAB_LABEL: Record<SettingsTab, string> = { equalizer: 'Equalizer', settings: 'Settings', accessibility: 'Accessibility', connections: 'Connections', account: 'Account' };
+const TAB_LABEL: Record<SettingsTab, string> = { equalizer: 'Equalizer', settings: 'Settings', layout: 'Layout', accessibility: 'Accessibility', connections: 'Connections', account: 'Account' };
 
 function Toggle({ label, hint, checked, onChange, disabled }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
@@ -449,6 +449,39 @@ function ConnectionsTab() {
   );
 }
 
+function LayoutTab() {
+  const s = useStore((st) => st.settings);
+  const update = useStore((st) => st.updateSettings);
+  const hasSong = useStore((st) => st.index >= 0);
+  const moved = Object.keys(s.layout.offsets).length;
+  const arrange = (where: 'library' | 'player') => {
+    play('confirm');
+    useStore.setState({ screen: where, layoutEdit: where, trackList: { open: false, index: 0 } });
+  };
+  return (
+    <>
+      <Group title="Arrange">
+        <div className="row">
+          <div className="row-l"><span>Library screen</span><small>Move the album stack, Now playing, the info panel, the heading, the shelf switch and the clock anywhere.</small></div>
+          <div className="row-r"><button className="btn" onClick={() => arrange('library')}>Move things</button></div>
+        </div>
+        <div className="row">
+          <div className="row-l"><span>Player</span><small>{hasSong ? 'Move the lyrics, the controls and the song info.' : 'Play a song first, then arrange the player around it.'}</small></div>
+          <div className="row-r"><button className="btn" disabled={!hasSong} onClick={() => arrange('player')}>Move things</button></div>
+        </div>
+        <div className="row">
+          <div className="row-l"><span>Reset layout</span><small>{moved ? `${moved} piece${moved === 1 ? '' : 's'} moved. Puts everything back where it started.` : 'Everything is where it started.'}</small></div>
+          <div className="row-r"><button className="btn" disabled={!moved} onClick={() => update((x) => (x.layout.offsets = {}))}>Reset</button></div>
+        </div>
+      </Group>
+      <Group title="Direction">
+        <Choice label="Album stack" value={s.layout.stack} options={[{ v: 'vertical', l: 'Vertical (stacked up)' }, { v: 'horizontal', l: 'Horizontal (side by side)' }]} onChange={(v) => update((x) => (x.layout.stack = v))} />
+        <Choice label="Volume slider" value={s.layout.volume} options={[{ v: 'horizontal', l: 'Horizontal' }, { v: 'vertical', l: 'Vertical (pops up)' }]} onChange={(v) => update((x) => (x.layout.volume = v))} />
+      </Group>
+    </>
+  );
+}
+
 function AccountTab() {
   const profile = useStore((s) => s.profile);
   const providers = useStore((s) => s.providers);
@@ -590,6 +623,7 @@ export function SettingsHub({ onClose }: { onClose: () => void }) {
         {tab === 'settings' && <GeneralTab />}
         {tab === 'accessibility' && <AccessibilityTab />}
         {tab === 'connections' && <ConnectionsTab />}
+        {tab === 'layout' && <LayoutTab />}
         {tab === 'account' && <AccountTab />}
       </div>
       <button className="settings-back" onClick={() => { play('back'); onClose(); }}>Back</button>
