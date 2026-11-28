@@ -111,8 +111,8 @@ function LyricsView({ lyrics, state, time, offset }: { lyrics: Lyrics | null; st
   const showNext = useStore((s) => s.settings.lyrics.showNext);
   if (!show) return null;
   if (state === 'loading') return null;
-  if (!lyrics) return <div className="lyrics"><span className="note">No synced lyrics · import a .lrc from the track menu (O)</span></div>;
-  if (!lyrics.synced) return <div className="lyrics"><span className="note">Lyrics are not time-synced ({lyrics.source})</span></div>;
+  // no lyrics (or none with timing): show nothing rather than a message over the music
+  if (!lyrics || !lyrics.synced) return null;
   const t = time + offset;
   const lines = lyrics.lines;
   const i = activeLine(lines, t);
