@@ -69,6 +69,8 @@ export interface Settings {
   sort: 'library' | 'title' | 'artist' | 'source' | 'year';
   repeat: RepeatMode;
   shuffle?: ShuffleMode;
+  /** Spotify songs play on Spotify (counted in Spotify stats), with the video silent on top */
+  spotifyStats: boolean;
   /** pop-up when a favourite artist releases something */
   releaseAlerts: boolean;
   repeatPersist: boolean;
@@ -101,6 +103,7 @@ export const DEFAULT_SETTINGS: Settings = {
   repeat: 'off',
   repeatPersist: true,
   releaseAlerts: true,
+  spotifyStats: true,
   resumeSession: true,
   volume: 0.85,
   muted: false,
@@ -185,6 +188,8 @@ interface State {
   notice: { text: string; url?: string; link?: string } | null;
   /** YouTube is showing an ad before or during the video */
   adShowing: boolean;
+  /** a Spotify song is playing with its official video silently on top */
+  spotifyVideo: boolean;
   repeat: RepeatMode;
 
   set: (p: Partial<State>) => void;
@@ -226,6 +231,7 @@ export const useStore = create<State>((set, get) => ({
   error: null,
   notice: null,
   adShowing: false,
+  spotifyVideo: false,
   repeat: 'off',
   set: (p) => set(p),
   updateSettings: (fn) => {

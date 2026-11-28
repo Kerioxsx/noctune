@@ -124,6 +124,9 @@ class MediaBackend implements Backend {
 // --------------------------------------------------------- Spotify Connect
 class SpotifyBackend implements Backend {
   kind = 'spotify' as const;
+  /** the official video plays silently on top while Spotify plays the song (so it counts in Spotify stats) */
+  withVideo = false;
+  private song = 0;
   caps: Capabilities = { seek: true, volume: true, eq: false, repeatOne: true, video: false };
   private state: RemoteState = { active: false, playing: false, positionMs: 0, durationMs: 0 };
   private at = performance.now();
@@ -134,12 +137,45 @@ class SpotifyBackend implements Backend {
   async load(t: LibraryTrack, autoplay: boolean, startAt: number) {
     if (!t.providerUri) throw new Error('This Spotify item has no playable reference.');
     this.uri = t.providerUri;
+    this.song = t.duration ?? 0;
     this.state = { active: true, playing: autoplay, positionMs: startAt * 1000, durationMs: (t.duration ?? 0) * 1000 };
     this.at = performance.now();
     if (autoplay) await spotifyPlay([t.providerUri], Math.round(startAt * 1000));
     clearInterval(this.poll);
     this.poll = window.setInterval(() => void this.refresh(), 1000);
     useStore.setState({ playing: autoplay, buffering: false });
+    if (t.youtubeId) void this.attachVideo(t);
+  }
+  /** Show the song's official video, muted, following Spotify's position. */
+  async attachVideo(t: LibraryTrack) {
+    if (!t.youtubeId || t.providerUri !== this.uri) return;
+    const yt = controller.youtube;
+    yt.follower = true;
+    yt.onFollowerFail = () => {
+      this.withVideo = false;
+      useStore.setState({ spotifyVideo: false });
+    };
+    try {
+      await yt.load(t, this.state.playing, this.time());
+      yt.setVolume(0, true);
+      this.withVideo = true;
+      useStore.setState({ spotifyVideo: true });
+    } catch {
+      yt.onFollowerFail?.();
+    }
+  }
+  /** Music videos often start with an intro: the song begins this many seconds in. */
+  private videoLead() {
+    const extra = controller.youtube.duration() - this.song;
+    return extra > 2.5 && extra < 90 ? extra : 0;
+  }
+  private syncVideo() {
+    if (!this.withVideo || useStore.getState().adShowing) return;
+    const yt = controller.youtube;
+    const target = this.time() + this.videoLead();
+    if (Math.abs(yt.time() - target) > 0.8) yt.seek(target);
+    if (this.state.playing) yt.play();
+    else yt.pause();
   }
   private async refresh() {
     try {
@@ -152,6 +188,7 @@ class SpotifyBackend implements Backend {
       this.state = s;
       this.at = performance.now();
       useStore.setState({ playing: s.playing });
+      this.syncVideo();
       if (!s.active && this.state.playing && !this.reviving) {
         // Spotify was closed mid-song: bring a device back and carry on from here.
         this.reviving = true;
@@ -168,6 +205,7 @@ class SpotifyBackend implements Backend {
     }
   }
   async play() {
+    if (this.withVideo) controller.youtube.play();
     await bridge.providers.remote({ op: 'resume' }).catch(() => spotifyPlay([this.uri], Math.round(this.time() * 1000)).catch((e) => controller.fail((e as Error).message)));
     this.state.playing = true;
     this.at = performance.now();
@@ -175,11 +213,13 @@ class SpotifyBackend implements Backend {
   pause() {
     this.state.positionMs = this.time() * 1000;
     this.state.playing = false;
+    if (this.withVideo) controller.youtube.pause();
     void bridge.providers.remote({ op: 'pause' }).catch((e) => controller.fail((e as Error).message, { recover: false }));
   }
   seek(t: number) {
     this.state.positionMs = t * 1000;
     this.at = performance.now();
+    if (this.withVideo) controller.youtube.seek(t + this.videoLead());
     void bridge.providers.remote({ op: 'seek', ms: t * 1000 }).catch((e) => controller.fail((e as Error).message, { recover: false }));
   }
   private volTimer: number | undefined;
@@ -199,6 +239,13 @@ class SpotifyBackend implements Backend {
   }
   stop() {
     clearInterval(this.poll);
+    if (this.withVideo || controller.youtube.follower) {
+      controller.youtube.stop();
+      controller.youtube.follower = false;
+      controller.youtube.onFollowerFail = null;
+      this.withVideo = false;
+      useStore.setState({ spotifyVideo: false });
+    }
     // switching to a video or a local file: Spotify must not keep playing underneath
     if (this.state.playing) void bridge.providers.remote({ op: 'pause' }).catch(() => undefined);
     this.state.playing = false;
@@ -228,7 +275,7 @@ const YT_ERRORS: Record<number, string> = {
 const PAGE_CSS = `html,body{overflow:hidden!important;background:#000!important}
 #movie_player{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:2147483647!important;background:#000!important}
 #movie_player video{width:100vw!important;height:100vh!important;left:0!important;top:0!important;object-fit:contain!important}
-.ytp-chrome-top,.ytp-chrome-bottom,.ytp-gradient-top,.ytp-gradient-bottom,.ytp-pause-overlay,.ytp-ce-element,.ytp-watermark,.iv-branding,.ytp-paid-content-overlay,.ytp-cards-teaser,.ytp-cards-button,.ytp-endscreen-content,.ytp-autonav-endscreen-countdown-overlay,.ytp-spinner-message,.ytp-contextmenu,ytd-popup-container,tp-yt-iron-overlay-backdrop{display:none!important}`;
+.ytp-caption-window-container,.caption-window,.ytp-chrome-top,.ytp-chrome-bottom,.ytp-gradient-top,.ytp-gradient-bottom,.ytp-pause-overlay,.ytp-ce-element,.ytp-watermark,.iv-branding,.ytp-paid-content-overlay,.ytp-cards-teaser,.ytp-cards-button,.ytp-endscreen-content,.ytp-autonav-endscreen-countdown-overlay,.ytp-spinner-message,.ytp-contextmenu,ytd-popup-container,tp-yt-iron-overlay-backdrop{display:none!important}`;
 const PAGE_STATE = `(() => {
   const p = document.getElementById('movie_player');
   if (!p || typeof p.getPlayerState !== 'function') {
@@ -264,6 +311,17 @@ class YouTubeBackend implements Backend {
   private poll: number | undefined;
   private info = { currentTime: 0, duration: 0, loaded: 0, at: performance.now(), state: -1 };
   private onMsg = (e: MessageEvent) => this.handle(e);
+  /** Silent picture for a song playing on Spotify: the Spotify player owns the clock and the sound. */
+  follower = false;
+  onFollowerFail: (() => void) | null = null;
+  private failVideo(msg: string) {
+    if (this.follower) {
+      this.stop();
+      this.onFollowerFail?.();
+      return;
+    }
+    this.failVideo(msg);
+  }
 
   constructor() {
     this.host = document.createElement('div');
@@ -294,6 +352,7 @@ class YouTubeBackend implements Backend {
     if (d.event === 'onReady' || d.event === 'initialDelivery') {
       this.ready?.res();
       this.ready = null;
+      this.captionsOff();
     }
     if (d.event === 'infoDelivery' && d.info && typeof d.info === 'object') {
       const i = d.info as { currentTime?: number; duration?: number; videoLoadedFraction?: number; playerState?: number };
@@ -320,7 +379,7 @@ class YouTubeBackend implements Backend {
         this.ready.rej(new VideoBlocked(msg));
         this.ready = null;
       }
-      controller.fail(msg, { video: true });
+      this.failVideo(msg);
     }
   }
 
@@ -329,6 +388,7 @@ class YouTubeBackend implements Backend {
     if (s === this.info.state) return;
     this.info.state = s;
     this.info.at = performance.now();
+    if (this.follower) return;
     if (s === 0) controller.handleEnded();
     useStore.setState({ playing: s === 1, buffering: s === 3 });
   }
@@ -341,7 +401,7 @@ class YouTubeBackend implements Backend {
     this.mode = 'embed';
     this.info = { currentTime: startAt, duration: t.duration ?? 0, loaded: 0, at: performance.now(), state: -1 };
     const f = document.createElement('iframe');
-    const q = new URLSearchParams({ enablejsapi: '1', controls: '0', rel: '0', playsinline: '1', iv_load_policy: '3', autoplay: autoplay ? '1' : '0', start: String(Math.floor(startAt)) });
+    const q = new URLSearchParams({ enablejsapi: '1', controls: '0', rel: '0', playsinline: '1', iv_load_policy: '3', cc_load_policy: '0', autoplay: autoplay ? '1' : '0', start: String(Math.floor(startAt)) });
     f.src = `${YT_ORIGIN}/embed/${t.youtubeId}?${q}`;
     f.allow = 'autoplay; encrypted-media; fullscreen';
     f.referrerPolicy = 'strict-origin-when-cross-origin';
@@ -389,7 +449,7 @@ class YouTubeBackend implements Backend {
     this.host.replaceChildren();
     this.mode = 'page';
     this.loadPage(t, play, at).catch((e) => {
-      if (this.track === t) controller.fail((e as Error).message, { video: true });
+      if (this.track === t) this.failVideo((e as Error).message);
     });
   }
 
@@ -420,7 +480,7 @@ class YouTubeBackend implements Backend {
         if (!f.isMainFrame || f.errorCode === -3 || this.view !== v) return; // -3: replaced by a newer navigation
         clearInterval(this.poll);
         if (!started) reject(new VideoBlocked('YouTube could not be reached.'));
-        else controller.fail('YouTube could not be reached.', { video: true });
+        else this.failVideo('YouTube could not be reached.');
       });
       let started = false;
       let unavailable = 0;
@@ -459,7 +519,7 @@ class YouTubeBackend implements Backend {
             clearInterval(this.poll);
             const msg = st.status === 'LOGIN_REQUIRED' ? 'YouTube asks to sign in for this video (Settings → Connections → YouTube).' : st.reason || 'This video is unavailable.';
             if (!started) reject(new VideoBlocked(msg));
-            else controller.fail(msg, { video: true });
+            else this.failVideo(msg);
           }
           return;
         }
@@ -473,11 +533,12 @@ class YouTubeBackend implements Backend {
               if (this.info.state === 1 || this.info.state === 0 || !this.wantPlay) return clearInterval(watch);
               if (!useStore.getState().adShowing && performance.now() - since > 20_000) {
                 clearInterval(watch);
-                controller.fail('The video did not start.', { video: true });
+                this.failVideo('The video did not start.');
               }
             }, 1000);
           }
           this.send('setPlaybackQualityRange', ['highres', 'highres']);
+          this.captionsOff();
           this.applyVol();
           if (autoplay) this.send('playVideo');
           else this.send('pauseVideo');
@@ -489,7 +550,7 @@ class YouTubeBackend implements Backend {
           // the song's clock waits while YouTube shows an ad
           this.info.at = performance.now();
           if (this.info.state === 1) this.info.state = 3;
-          useStore.setState({ buffering: true, playing: false });
+          if (!this.follower) useStore.setState({ buffering: true, playing: false });
           return;
         }
         this.info.currentTime = st.t;
@@ -501,7 +562,16 @@ class YouTubeBackend implements Backend {
     });
   }
 
+  /** No captions over the video: Noctune shows its own lyrics. */
+  private captionsOff() {
+    this.send('unloadModule', ['captions']);
+    this.send('unloadModule', ['cc']);
+  }
   private applyVol() {
+    if (this.follower) {
+      this.send('mute');
+      return;
+    }
     this.send('setVolume', [Math.round(this.vol.v * 100)]);
     this.send(this.vol.muted ? 'mute' : 'unMute');
   }
@@ -668,6 +738,8 @@ class Controller {
   private autoplayNext = true;
 
   backendFor(t: LibraryTrack): Backend {
+    // Spotify songs play on Spotify (counted in Spotify stats); their video plays silently on top
+    if (t.source === 'spotify' && t.providerUri && useStore.getState().settings.spotifyStats && !t.spotifyFailed) return this.spotify;
     if (t.youtubeId) return this.youtube;
     if (t.source === 'spotify') return this.spotify;
     return this.media;
@@ -737,6 +809,11 @@ class Controller {
           const withVideo = { ...song, youtubeId: late };
           const st = useStore.getState();
           useStore.setState({ tracks: { ...st.tracks, [song.id]: withVideo } });
+          if (this.active === this.spotify && this.backendFor(withVideo) === this.spotify) {
+            this.playing = withVideo;
+            void this.spotify.attachVideo(withVideo);
+            return;
+          }
           void this.loadTrack(withVideo, st.playing, this.active.time());
         });
       }
@@ -809,6 +886,19 @@ class Controller {
           return;
         }
         useStore.setState({ notice: { text: 'This video can only be watched on YouTube.', url: watch, link: 'Watch on YouTube' } });
+      }
+      // Spotify would not play it (free account, no device, region): play its official video instead
+      if (!video && cur.source === 'spotify' && !cur.spotifyFailed) {
+        const id = cur.youtubeId ?? (await officialVideo(cur));
+        if (id) {
+          const viaVideo = { ...cur, youtubeId: id, spotifyFailed: true };
+          const st = useStore.getState();
+          useStore.setState({ tracks: { ...st.tracks, [cur.id]: viaVideo } });
+          if (await this.loadTrack(viaVideo, true, at)) {
+            useStore.setState({ error: null, notice: { text: `${msg.replace(/\.$/, '')} Playing the official video instead; this play does not count in your Spotify stats.` } });
+            return;
+          }
+        }
       }
       for (const alt of alternativesFor(item, s.tracks)) {
         if (this.tried.has(alt.id)) continue;
