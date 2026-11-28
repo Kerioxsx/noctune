@@ -5,5 +5,8 @@
   "scripts": {
     "build": "node build.mjs",
     "dev": "node build.mjs && npx vite preview --outDir dist --port 4180"
+  },
+  "devDependencies": {
+    "three": "^0.170.0"
   }
 }
