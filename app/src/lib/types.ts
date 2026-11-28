@@ -1,4 +1,4 @@
-export type Source = 'demo' | 'local' | 'spotify' | 'soundcloud' | 'apple' | 'discover';
+export type Source = 'demo' | 'local' | 'spotify' | 'soundcloud' | 'apple' | 'discover' | 'youtube';
 export type ProviderId = 'spotify' | 'soundcloud' | 'apple';
 
 export interface LibraryTrack {
@@ -109,6 +109,8 @@ export interface Playlist {
   updatedAt: number;
   /** Set when imported from a provider; read-only mirror. */
   providerId?: string;
+  /** imported from this YouTube playlist (re-importing the link updates it) */
+  youtubeList?: string;
   /** song count reported by the provider before the songs are loaded */
   total?: number;
   shared?: { role: 'owner' | 'editor' | 'listener'; members: { name: string; role: 'owner' | 'editor' | 'listener' }[] };
@@ -159,7 +161,7 @@ export interface BridgeAPI {
     releases(artists: string[]): Promise<Release[]>;
     releaseSongs(key: string): Promise<FoundSong[]>;
   };
-  youtube: { status(): Promise<boolean>; signIn(): Promise<boolean>; signOut(): Promise<void> };
+  youtube: { playlist(input: string): Promise<{ id: string; title: string; videos: { id: string; title: string; channel: string; duration: number }[] }>; status(): Promise<boolean>; signIn(): Promise<boolean>; signOut(): Promise<void> };
   video: { lookup(q: { title: string; artist: string; album?: string; duration?: number }): Promise<string | null> };
   window: { toggleFullscreen(): Promise<boolean>; isFullscreen(): Promise<boolean>; onFullscreen(cb: (v: boolean) => void): () => void };
   openExternal(url: string): Promise<void>;

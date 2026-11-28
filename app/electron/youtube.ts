@@ -222,3 +222,78 @@ export async function videoInfo(id: string): Promise<{ title: string; channel: s
   const j = (await res.json()) as { title?: string; author_name?: string };
   return { title: j.title ?? '', channel: j.author_name ?? '' };
 }
+
+// ------------------------------------------------------------- public playlists
+export interface PlaylistVideo { id: string; title: string; channel: string; duration: number; thumb?: string }
+
+/** The playlist id from any YouTube or YouTube Music link (or a bare id). */
+export function playlistIdFrom(input: string): string | null {
+  const s = input.trim();
+  if (/^(PL|OL|UU|FL|LL|RD|OLAK5uy_)[\w-]{10,}$/.test(s)) return s;
+  try {
+    const u = new URL(s);
+    if (!/(^|\.)(youtube\.com|youtu\.be)$/.test(u.hostname)) return null;
+    const list = u.searchParams.get('list');
+    return list && /^[\w-]{10,}$/.test(list) ? list : null;
+  } catch {
+    return null;
+  }
+}
+
+const clock = (t?: string) => (t ? t.split(':').reduce((a, x) => a * 60 + (parseInt(x, 10) || 0), 0) : 0);
+
+/**
+ * Every video in a public or unlisted playlist, read the way YouTube's own page
+ * reads it (no sign-in). Private playlists and Liked videos are not readable.
+ */
+export async function readPlaylist(input: string): Promise<{ id: string; title: string; videos: PlaylistVideo[] }> {
+  const id = playlistIdFrom(input);
+  if (!id) throw new Error('That does not look like a YouTube playlist link. Copy the link of the playlist itself (it contains "list=").');
+  const call = async (body: Record<string, unknown>) => {
+    const res = await fetch('https://www.youtube.com/youtubei/v1/browse?prettyPrint=false', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': `Mozilla/5.0 Noctune/${app.getVersion()}` },
+      body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: '2.20251120.01.00', hl: 'en', gl: 'US' } }, ...body }),
+    });
+    if (!res.ok) throw new Error(`YouTube did not answer (HTTP ${res.status}).`);
+    return (await res.json()) as unknown;
+  };
+  const videos: PlaylistVideo[] = [];
+  const seen = new Set<string>();
+  let title = '';
+  const collect = (data: unknown) => {
+    let next: string | null = null;
+    const walk = (o: unknown, depth = 0) => {
+      if (!o || typeof o !== 'object' || depth > 60) return;
+      if (Array.isArray(o)) return o.forEach((x) => walk(x, depth + 1));
+      const r = o as Record<string, any>;
+      if (r.pageHeaderRenderer?.pageTitle && !title) title = String(r.pageHeaderRenderer.pageTitle);
+      if (r.playlistHeaderRenderer?.title?.simpleText && !title) title = String(r.playlistHeaderRenderer.title.simpleText);
+      const old = r.playlistVideoRenderer;
+      if (old?.videoId && !seen.has(old.videoId)) {
+        seen.add(old.videoId);
+        videos.push({ id: old.videoId, title: old.title?.runs?.map((x: Run) => x.text).join('') ?? '', channel: old.shortBylineText?.runs?.[0]?.text ?? '', duration: Number(old.lengthSeconds) || 0 });
+      }
+      const lk = r.lockupViewModel;
+      if (lk?.contentId && lk.contentType === 'LOCKUP_CONTENT_TYPE_VIDEO' && /^[\w-]{11}$/.test(lk.contentId) && !seen.has(lk.contentId)) {
+        seen.add(lk.contentId);
+        const m = lk.metadata?.lockupMetadataViewModel;
+        const rows = m?.metadata?.contentMetadataViewModel?.metadataRows ?? [];
+        const badge = JSON.stringify(lk.contentImage ?? {}).match(/"text":"(\d+:\d{2}(?::\d{2})?)"/)?.[1];
+        videos.push({ id: lk.contentId, title: m?.title?.content ?? '', channel: rows[0]?.metadataParts?.[0]?.text?.content ?? '', duration: clock(badge) });
+      }
+      if (r.continuationCommand?.token) next = String(r.continuationCommand.token);
+      for (const v of Object.values(r)) walk(v, depth + 1);
+    };
+    walk(data);
+    return next;
+  };
+  let token = collect(await call({ browseId: `VL${id}` }));
+  for (let page = 0; token && page < 60 && videos.length < 5000; page++) {
+    const before = videos.length;
+    token = collect(await call({ continuation: token }));
+    if (videos.length === before) break;
+  }
+  if (!videos.length) throw new Error('This playlist is empty, private, or YouTube would not share it. Set it to Public or Unlisted on YouTube and try again.');
+  return { id, title: title || 'YouTube playlist', videos };
+}

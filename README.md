@@ -80,7 +80,7 @@ Listening history stays on your computer.
 | Spotify | Saved albums, playlists and Liked Songs with covers; songs play on Spotify so they count in your Spotify stats, with the official video silent on top (Settings → Count Spotify plays); plays inside Noctune where the system supports Widevine, otherwise on your Spotify app, which Noctune opens if none is running (Premium) | Create an app at developer.spotify.com with redirect URI `http://127.0.0.1:43821/callback`, paste its Client ID |
 | SoundCloud | Likes and playlists, with EQ; preview-only or blocked tracks fall back to another copy | Register a SoundCloud app with the same redirect URI, paste Client ID and secret |
 | Apple Music | Developer-token check and catalog metadata; songs play from your files, Spotify or SoundCloud | Paste a MusicKit developer token |
-| YouTube | Official videos play automatically, signed out (Google blocks signing in from inside apps) | Nothing to set up |
+| YouTube | Official videos play automatically, signed out (Google blocks signing in from inside apps). Paste a Public or Unlisted playlist link to import it as a Noctune playlist; its songs play as their videos | Settings → Connections → YouTube → Import a YouTube playlist |
 
 When a track can't play from its source (moved file, preview-only, blocked, no device), Noctune plays the same song from another source in your library and shows which one.
 

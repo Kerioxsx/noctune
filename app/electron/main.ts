@@ -186,7 +186,7 @@ function registerIpc() {
     return (await fs.readFile(r.filePaths[0], 'utf8')).slice(0, 2_000_000);
   });
 
-  const STORE_KEYS = new Set(['settings', 'playlists', 'session', 'lyrics-imports', 'profile', 'plays', 'feed', 'notified']);
+  const STORE_KEYS = new Set(['settings', 'playlists', 'session', 'lyrics-imports', 'profile', 'plays', 'feed', 'notified', 'youtube-tracks']);
   ipcMain.handle('store:get', (_e, k: string, f: unknown) => (STORE_KEYS.has(k) ? readJson(k, f) : f));
   ipcMain.handle('store:set', (_e, k: string, v: unknown) => (STORE_KEYS.has(k) ? writeJson(k, v) : undefined));
 
@@ -219,6 +219,7 @@ function registerIpc() {
   ipcMain.handle('discover:similar', (_e, seeds: unknown, known: unknown, limit: unknown) => discover.similarSongs(names(seeds, 10), names(known, 20000), Math.min(100, Math.max(1, Number(limit) || 40))));
   ipcMain.handle('discover:releases', (_e, artists: unknown) => discover.newReleases(names(artists, 15)));
   ipcMain.handle('discover:releaseSongs', (_e, key: unknown) => (typeof key === 'string' ? discover.releaseSongs(key) : []));
+  ipcMain.handle('youtube:playlist', (_e, input: unknown) => (typeof input === 'string' && input.length < 2000 ? youtube.readPlaylist(input) : Promise.reject(new Error('Paste a playlist link.'))));
   ipcMain.handle('youtube:status', () => youtube.signedIn());
   ipcMain.handle('youtube:signIn', () => youtube.signIn(win));
   ipcMain.handle('youtube:signOut', () => youtube.signOut());
@@ -269,7 +270,7 @@ function registerIpc() {
   // Erases everything Noctune stored on this computer, then restarts. Music files are never touched.
   ipcMain.handle('app:deleteAllData', async () => {
     const dir = dataDir();
-    const names = ['settings', 'playlists', 'session', 'lyrics-imports', 'profile', 'library-config', 'library-index', 'providers', 'secrets', 'window', 'plays', 'feed', 'notified', 'lyrics-cache', 'video-cache', 'discover-cache'];
+    const names = ['settings', 'playlists', 'session', 'lyrics-imports', 'profile', 'library-config', 'library-index', 'providers', 'secrets', 'window', 'plays', 'feed', 'notified', 'youtube-tracks', 'lyrics-cache', 'video-cache', 'discover-cache'];
     await Promise.all(names.map((n) => fs.rm(join(dir, `${n}.json`), { force: true })));
     await fs.rm(join(dir, 'artwork'), { recursive: true, force: true });
     await fs.rm(join(dir, 'covers'), { recursive: true, force: true });

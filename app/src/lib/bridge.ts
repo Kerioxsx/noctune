@@ -105,7 +105,7 @@ function browserBridge(): BridgeAPI {
     },
     lyrics: { lookup: async () => null, forLength: async () => null },
     discover: { similar: async () => [], releases: async () => [], releaseSongs: async () => [] },
-    youtube: { status: async () => false, signIn: async () => false, signOut: async () => undefined },
+    youtube: { playlist: async () => { throw new Error('Importing YouTube playlists needs the desktop app.'); }, status: async () => false, signIn: async () => false, signOut: async () => undefined },
     video: { lookup: async () => null },
     window: {
       toggleFullscreen: async () => {

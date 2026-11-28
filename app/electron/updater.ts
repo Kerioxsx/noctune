@@ -63,8 +63,15 @@ export function initUpdater() {
   autoUpdater.on('download-progress', (p) => state.status !== 'error' && send({ status: 'downloading', version: (state as { version?: string }).version ?? '', percent: Math.round(p.percent) }));
   autoUpdater.on('update-downloaded', (i) => send({ status: 'ready', version: i.version, manual: false }));
   autoUpdater.on('error', (e) => send({ status: 'error', message: friendly(e) }));
-  setTimeout(() => void checkForUpdates(), 15_000);
-  setInterval(() => void checkForUpdates(), 6 * 3_600_000);
+  setTimeout(() => void checkForUpdates(), 10_000);
+  setInterval(() => void checkForUpdates(), 30 * 60_000); // every half hour while Noctune is open
+  // and when the listener comes back to the window, at most every 10 minutes
+  let lastFocusCheck = Date.now();
+  app.on('browser-window-focus', () => {
+    if (Date.now() - lastFocusCheck < 10 * 60_000) return;
+    lastFocusCheck = Date.now();
+    void checkForUpdates();
+  });
 }
 
 function friendly(e: unknown) {
@@ -80,7 +87,10 @@ export function getUpdateState() {
 
 export async function checkForUpdates(): Promise<UpdateState> {
   if (!app.isPackaged) return send({ status: 'none' }), state;
-  if (state.status === 'downloading' || state.status === 'ready') return state;
+  if (state.status === 'downloading' || state.status === 'ready' || state.status === 'available') {
+    send(state); // remind the window (it may have missed the first notice)
+    return state;
+  }
   send({ status: 'checking' });
   try {
     if (!manualPlatform()) {
