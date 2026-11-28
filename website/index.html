@@ -101,7 +101,10 @@
   /* ------------------------------------------------ the 3D scroll story */
   main > section#story { height: auto !important; min-height: 600vh; max-height: none !important; overflow: visible !important; padding: 0 !important; contain: none; }
   .story { --night: 0; --ink-day: clamp(0, (0.6 - var(--night)) * 5, 1); position: relative; color: color-mix(in oklab, #15180f calc(var(--ink-day) * 100%), #ece6cf); }
-  .chapter .ch-text :is(h1, h2, .ch-lead, .ch-kicker, .karaoke) { text-shadow: 0 0 18px color-mix(in oklab, #ece6cf calc(var(--ink-day) * 100%), #08122b), 0 0 4px color-mix(in oklab, #ece6cf calc(var(--ink-day) * 100%), #08122b); }
+  /* a soft paper/night backdrop behind each text block keeps it readable over the city (no glow on the letters) */
+  .chapter .ch-text { position: relative; isolation: isolate; }
+  .chapter .ch-text::before { content: ''; position: absolute; inset: -12% -16%; z-index: -1; border-radius: 40%; filter: blur(28px); opacity: 0.82;
+    background: color-mix(in oklab, #ece6cf calc(var(--ink-day) * 100%), #08122b); }
   .stage3d { position: sticky; top: 0; height: 100vh; height: 100svh; width: 100%; margin-bottom: -100vh; margin-bottom: -100svh; overflow: hidden; z-index: 0;
     background: color-mix(in oklab, #ece6cf calc((1 - var(--night)) * 100%), #08122b); transition: opacity 600ms ease; }
   .stage3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 900ms ease; }
@@ -132,10 +135,10 @@
   .scroll-hint::after { content: ''; display: block; width: 1px; height: 38px; margin-top: 10px; background: currentColor; animation: hintDrop 1.8s ease-in-out infinite; transform-origin: top; }
   @keyframes hintDrop { 0% { transform: scaleY(0); } 50% { transform: scaleY(1); } 100% { transform: scaleY(1); opacity: 0; } }
   .karaoke { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 600; text-transform: uppercase; font-size: clamp(54px, 9vw, 150px); line-height: 0.9; margin: 0 0 24px; }
-  .karaoke span { color: rgba(236, 230, 207, 0.22); transition: color 220ms ease, text-shadow 220ms ease; }
-  .karaoke span.on { color: #f2b84b; text-shadow: 0 0 40px rgba(242, 184, 75, 0.35); }
+  .karaoke span { color: rgba(236, 230, 207, 0.42); transition: color 220ms ease; }
+  .karaoke span.on { color: #f2b84b; }
   .story .pill { pointer-events: auto; }
-  .story .btn--primary { box-shadow: 0 12px 30px rgba(0,0,0,0.25); }
+  .story .btn--primary { box-shadow: 0 8px 18px rgba(0,0,0,0.22); }
   .story[data-chapter="0"] .btn--primary, .story[data-chapter="1"] .btn--primary { background: #15180f; color: #ece6cf; }
   .story .btn--secondary { color: inherit; border-color: currentColor; background: transparent; }
   main > section#try { position: relative; z-index: 4; background: #08122b; color: #ece6cf; }
