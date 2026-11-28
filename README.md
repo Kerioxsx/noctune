@@ -77,14 +77,18 @@ Listening history stays on your computer.
 
 | Service | What works | Setup |
 |---|---|---|
-| Spotify | Saved albums and playlists with covers; plays inside Noctune where the system supports Widevine, otherwise on your Spotify app, which Noctune opens if none is running (Premium) | Create an app at developer.spotify.com with redirect URI `http://127.0.0.1:43821/callback`, paste its Client ID |
+| Spotify | Saved albums, playlists and Liked Songs with covers; songs play on Spotify so they count in your Spotify stats, with the official video silent on top (Settings → Count Spotify plays); plays inside Noctune where the system supports Widevine, otherwise on your Spotify app, which Noctune opens if none is running (Premium) | Create an app at developer.spotify.com with redirect URI `http://127.0.0.1:43821/callback`, paste its Client ID |
 | SoundCloud | Likes and playlists, with EQ; preview-only or blocked tracks fall back to another copy | Register a SoundCloud app with the same redirect URI, paste Client ID and secret |
 | Apple Music | Developer-token check and catalog metadata; songs play from your files, Spotify or SoundCloud | Paste a MusicKit developer token |
-| YouTube | Official videos play automatically; optional sign-in plays them from your account (no ads with Premium, age-restricted videos work) | Settings → Connections → YouTube → Sign in |
+| YouTube | Official videos play automatically, signed out (Google blocks signing in from inside apps) | Nothing to set up |
 
 When a track can't play from its source (moved file, preview-only, blocked, no device), Noctune plays the same song from another source in your library and shows which one.
 
 Sign-in happens on each service's own page in your browser. Tokens are encrypted with the OS keychain (Keychain, DPAPI, libsecret/KWallet) and never reach the renderer.
+
+### Layout
+
+Settings → Layout: **Move things** on the library screen or the player and drag any piece (album stack, Now playing, info panel, heading, shelf switch, clock, lyrics, controls) anywhere; arrow keys nudge it. The album stack can stand vertical or lie side by side, and the volume slider can be horizontal or pop up vertically. Reset puts everything back.
 
 ### Background and effects
 

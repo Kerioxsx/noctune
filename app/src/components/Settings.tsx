@@ -8,7 +8,7 @@ import type { ProviderStatus, ScanReport } from '../lib/types';
 import { chooseBackground } from '../lib/background';
 import { useUpdateState, updateCopy } from './UpdateNotice';
 
-const TAB_LABEL: Record<SettingsTab, string> = { equalizer: 'Equalizer', settings: 'Settings', accessibility: 'Accessibility', connections: 'Connections', account: 'Account' };
+const TAB_LABEL: Record<SettingsTab, string> = { equalizer: 'Equalizer', settings: 'Settings', layout: 'Layout', accessibility: 'Accessibility', connections: 'Connections', account: 'Account' };
 
 function Toggle({ label, hint, checked, onChange, disabled }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
@@ -187,6 +187,7 @@ function GeneralTab() {
         <Toggle label="Resume last session" hint="Reopens the last queue, paused where you left it." checked={s.resumeSession} onChange={(v) => update((x) => (x.resumeSession = v))} />
         <Toggle label="Find lyrics online" hint="Looks up timed lyrics on LRCLIB (lrclib.net) for songs that have none, and saves them so they work offline. Sends the song's title, artist, album and length to LRCLIB." checked={s.lyrics.community} onChange={(v) => update((x) => (x.lyrics.community = v))} />
         <Toggle label="Play official music videos" hint="Finds each song's official video on YouTube (searching for the song's title and artist) and plays it at the best quality your screen and connection allow. Videos the owner keeps on YouTube only play through YouTube's own page inside Noctune." checked={s.autoVideo} onChange={(v) => update((x) => (x.autoVideo = v))} />
+        <Toggle label="Count Spotify plays" hint="Spotify songs play on Spotify, so every listen counts in your Spotify stats and Wrapped; the official video plays silently on top, kept in time. Needs Spotify Premium (Spotify only lets apps play music for Premium accounts). Off: the video plays with its own sound." checked={s.spotifyStats} onChange={(v) => update((x) => (x.spotifyStats = v))} />
         <Toggle label="New release alerts" hint="A pop-up with a chime when an artist you listen to most releases something. Checks Deezer's public catalogue with those artists' names twice a day." checked={s.releaseAlerts} onChange={(v) => update((x) => (x.releaseAlerts = v))} />
       </Group>
       <Group title="Privacy & data">
@@ -369,42 +370,25 @@ function ProviderCard({ p }: { p: ProviderStatus }) {
   );
 }
 
-/** Optional YouTube sign-in: videos then play from the user's account (no ads with Premium, age-restricted videos work). */
+/** YouTube: videos play signed out. Google refuses sign-in inside apps, so there is no sign-in here. */
 function YouTubeRow() {
   const notify = useStore((s) => s.notify);
-  const [on, setOn] = useState<boolean | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [on, setOn] = useState(false);
   useEffect(() => {
     if (isDesktop) void bridge.youtube.status().then(setOn).catch(() => setOn(false));
   }, []);
-  const run = async (fn: () => Promise<unknown>) => {
-    setBusy(true);
-    try {
-      await fn();
-      const now = await bridge.youtube.status();
-      setOn(now);
-      return now;
-    } catch (e) {
-      notify(`YouTube: ${(e as Error).message}`, 'error');
-      return null;
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
     <section className="provider">
       <header>
         <b>YouTube</b>
-        <span className={`pill${on ? ' on' : ''}`}>{on === null ? '…' : on ? 'Signed in' : 'Not signed in'}</span>
+        <span className="pill on">Official videos on</span>
       </header>
-      <p className="note">Official videos play without signing in. Sign in to play them from your own account: no ads with YouTube Premium, and age-restricted videos work. Sign-in happens on Google’s own page; Noctune never sees your password. If Google says the browser is not supported, videos still play signed out.</p>
-      <div className="row end">
-        {on ? (
-          <button className="btn" disabled={busy || !isDesktop} onClick={() => void run(() => bridge.youtube.signOut()).then(() => notify('Signed out of YouTube.'))}>Sign out</button>
-        ) : (
-          <button className="btn primary" disabled={busy || !isDesktop} onClick={() => void run(() => bridge.youtube.signIn()).then((ok) => ok !== null && notify(ok ? 'Signed in to YouTube.' : 'YouTube sign-in was not completed.', ok ? 'info' : 'error'))}>{busy ? 'Waiting for sign-in…' : 'Sign in'}</button>
-        )}
-      </div>
+      <p className="note">Each song’s official music video plays automatically, in YouTube’s own player, at the best quality your screen allows. Noctune does not sign in to YouTube: Google blocks signing in from inside apps, so videos play signed out and YouTube may show its ads, as on youtube.com. Turn videos off in Settings → Play official music videos.</p>
+      {on && (
+        <div className="row end">
+          <button className="btn" onClick={() => void bridge.youtube.signOut().then(() => { setOn(false); notify('YouTube data cleared.'); })}>Clear YouTube data</button>
+        </div>
+      )}
     </section>
   );
 }
@@ -460,7 +444,40 @@ function ConnectionsTab() {
       </section>
       {providers.map((p) => <ProviderCard key={p.id} p={p} />)}
       <YouTubeRow />
-      <p className="note">Official music videos: open a track’s options (□) and link its official YouTube video. It plays in YouTube’s own embedded player; videos whose owners block embedding will say so instead of playing.</p>
+      <p className="note">Wrong video for a song? Open its options (□) and link the right official YouTube video.</p>
+    </>
+  );
+}
+
+function LayoutTab() {
+  const s = useStore((st) => st.settings);
+  const update = useStore((st) => st.updateSettings);
+  const hasSong = useStore((st) => st.index >= 0);
+  const moved = Object.keys(s.layout.offsets).length;
+  const arrange = (where: 'library' | 'player') => {
+    play('confirm');
+    useStore.setState({ screen: where, layoutEdit: where, trackList: { open: false, index: 0 } });
+  };
+  return (
+    <>
+      <Group title="Arrange">
+        <div className="row">
+          <div className="row-l"><span>Library screen</span><small>Move the album stack, Now playing, the info panel, the heading, the shelf switch and the clock anywhere.</small></div>
+          <div className="row-r"><button className="btn" onClick={() => arrange('library')}>Move things</button></div>
+        </div>
+        <div className="row">
+          <div className="row-l"><span>Player</span><small>{hasSong ? 'Move the lyrics, the controls and the song info.' : 'Play a song first, then arrange the player around it.'}</small></div>
+          <div className="row-r"><button className="btn" disabled={!hasSong} onClick={() => arrange('player')}>Move things</button></div>
+        </div>
+        <div className="row">
+          <div className="row-l"><span>Reset layout</span><small>{moved ? `${moved} piece${moved === 1 ? '' : 's'} moved. Puts everything back where it started.` : 'Everything is where it started.'}</small></div>
+          <div className="row-r"><button className="btn" disabled={!moved} onClick={() => update((x) => (x.layout.offsets = {}))}>Reset</button></div>
+        </div>
+      </Group>
+      <Group title="Direction">
+        <Choice label="Album stack" value={s.layout.stack} options={[{ v: 'vertical', l: 'Vertical (stacked up)' }, { v: 'horizontal', l: 'Horizontal (side by side)' }]} onChange={(v) => update((x) => (x.layout.stack = v))} />
+        <Choice label="Volume slider" value={s.layout.volume} options={[{ v: 'horizontal', l: 'Horizontal' }, { v: 'vertical', l: 'Vertical (pops up)' }]} onChange={(v) => update((x) => (x.layout.volume = v))} />
+      </Group>
     </>
   );
 }
@@ -606,6 +623,7 @@ export function SettingsHub({ onClose }: { onClose: () => void }) {
         {tab === 'settings' && <GeneralTab />}
         {tab === 'accessibility' && <AccessibilityTab />}
         {tab === 'connections' && <ConnectionsTab />}
+        {tab === 'layout' && <LayoutTab />}
         {tab === 'account' && <AccountTab />}
       </div>
       <button className="settings-back" onClick={() => { play('back'); onClose(); }}>Back</button>

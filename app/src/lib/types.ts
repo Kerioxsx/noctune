@@ -3,6 +3,8 @@ export type ProviderId = 'spotify' | 'soundcloud' | 'apple';
 
 export interface LibraryTrack {
   id: string;
+  /** Spotify refused to play it this session; its official video plays instead */
+  spotifyFailed?: boolean;
   source: Source;
   title: string;
   artist: string;

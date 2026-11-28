@@ -151,13 +151,35 @@ async function spotifyToken(): Promise<string> {
   }
 }
 
+export class SpotifyError extends Error {
+  constructor(public kind: 'premium' | 'device' | 'refused' | 'playlist', message: string) {
+    super(message);
+  }
+}
+
 async function spotify<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = await spotifyToken();
   const res = await fetch(`https://api.spotify.com/v1${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
   if (res.status === 204) return undefined as T;
   if (res.status === 401) throw new Error('Spotify sign-in expired. Reconnect in Settings → Connections.');
-  if (res.status === 403) throw new Error('Spotify refused this action. Playback control requires Spotify Premium and an open Spotify app.');
-  if (res.status === 404) throw new Error('No active Spotify device. Open Spotify on this computer or another device, then try again.');
+  if (res.status === 403 || res.status === 404) {
+    // Spotify says why in the body; the message depends on what was asked
+    const body = (await res.json().catch(() => null)) as { error?: { message?: string; reason?: string } } | null;
+    const reason = `${body?.error?.reason ?? ''} ${body?.error?.message ?? ''}`;
+    const player = path.startsWith('/me/player');
+    if (player && /PREMIUM_REQUIRED|premium/i.test(reason)) throw new SpotifyError('premium', 'Spotify only lets apps play music for Premium accounts.');
+    if (player && (res.status === 404 || /NO_ACTIVE_DEVICE|device/i.test(reason))) throw new SpotifyError('device', 'No active Spotify device. Open Spotify on this computer or another device, then try again.');
+    if (player) throw new SpotifyError('refused', `Spotify refused to play this${body?.error?.message ? ` (${body.error.message})` : ''}.`);
+    if (path.startsWith('/playlists/')) {
+      throw new SpotifyError(
+        'playlist',
+        res.status === 404
+          ? 'Spotify does not let apps open playlists made by Spotify (like Discover Weekly or editorial playlists). Save the songs to your Liked Songs or copy them into your own playlist in Spotify.'
+          : 'Spotify only shares the songs of playlists you created or collaborate on. Copy this playlist into your own in Spotify (… → Add to other playlist) to play it here.',
+      );
+    }
+    throw new SpotifyError('refused', `Spotify refused this request${body?.error?.message ? ` (${body.error.message})` : ''}.`);
+  }
   if (res.status === 429) throw new Error('Spotify is rate limiting requests. Try again in a moment.');
   if (!res.ok) throw new Error(`Spotify request failed (${res.status}).`);
   const text = await res.text();

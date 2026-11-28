@@ -429,6 +429,7 @@ export function Player({ visible, onBack, onQueue, onMenu, fullscreen }: { visib
   const notice = useStore((s) => s.notice);
   const adShowing = useStore((s) => s.adShowing);
   const shuffle = useStore((s) => s.shuffle);
+  const spotifyVideo = useStore((s) => s.spotifyVideo);
   const repeat = useStore((s) => s.repeat);
   const settings = useStore((s) => s.settings);
   const updateSettings = useStore((s) => s.updateSettings);
@@ -466,7 +467,7 @@ export function Player({ visible, onBack, onQueue, onMenu, fullscreen }: { visib
 
   const caps = controller.caps;
   const kind = controller.active.kind;
-  const hasVideo = !!track && (kind === 'youtube' || (kind === 'media' && (!!track.videoUrl || !!track.isVideo)));
+  const hasVideo = !!track && (kind === 'youtube' || (kind === 'spotify' && spotifyVideo) || (kind === 'media' && (!!track.videoUrl || !!track.isVideo)));
   controller.media.el.classList.toggle('audio-only', !(kind === 'media' && hasVideo));
   const align = useVideoAlignment(track, kind === 'youtube', kind === 'youtube' ? clock.duration : 0);
   const offset = (track ? settings.lyrics.offsets[track.id] ?? 0 : 0) - (align?.shift ?? 0);
@@ -482,11 +483,11 @@ export function Player({ visible, onBack, onQueue, onMenu, fullscreen }: { visib
   return (
     <div className={`player${idle && playing && !error ? ' idle' : ''}`} style={{ visibility: visible ? 'visible' : 'hidden', ['--lyric-bg' as string]: settings.lyrics.backdrop, ['--lyric-size' as string]: settings.lyrics.size }} aria-hidden={!visible}>
       <div className="media-host" ref={mediaHost} style={{ display: kind === 'media' ? undefined : 'none' }} />
-      <div className="yt-host-wrap" ref={ytHost} style={{ display: kind === 'youtube' ? undefined : 'none' }} />
+      <div className="yt-host-wrap" ref={ytHost} style={{ display: kind === 'youtube' || (kind === 'spotify' && spotifyVideo) ? undefined : 'none' }} />
       {track && !hasVideo && <Visualizer track={track} />}
       <div className="top-line">
         <span>{track ? `${track.album} · ${(controller.playing ?? track).source === 'demo' ? 'demo' : (controller.playing ?? track).source}` : ''}</span>
-        <span>{adShowing ? 'YouTube ad · the song starts after it' : buffering ? 'Buffering…' : kind === 'spotify' ? 'Playing on Spotify Connect' : kind === 'youtube' ? 'Official video · YouTube player' : hasVideo ? 'Video' : 'Audio'}</span>
+        <span>{adShowing ? 'YouTube ad · the song starts after it' : buffering ? 'Buffering…' : kind === 'spotify' ? (spotifyVideo ? 'Playing on Spotify · official video' : 'Playing on Spotify') : kind === 'youtube' ? 'Official video · YouTube player' : hasVideo ? 'Video' : 'Audio'}</span>
       </div>
       {adShowing && kind === 'youtube' && <span className="ad-badge" aria-hidden>AD</span>}
       {notice && !error && (
@@ -539,7 +540,7 @@ export function Player({ visible, onBack, onQueue, onMenu, fullscreen }: { visib
           </button>
           <button className="ctl" onClick={() => updateSettings((s) => (s.lyrics.show = !s.lyrics.show))} aria-pressed={settings.lyrics.show} aria-label="Show lyrics" title="Lyrics"><I.Lyrics /></button>
           <button className="ctl" onClick={onQueue} aria-label="Queue" title="Queue (I)"><I.List /></button>
-          <div className="vol">
+          <div className={`vol${settings.layout.volume === 'vertical' ? ' vertical' : ''}`}>
             <button className="ctl" onClick={() => { updateSettings((s) => (s.muted = !s.muted)); queueMicrotask(() => controller.applyVolume()); }} aria-label={settings.muted ? 'Unmute' : 'Mute'} title="Mute (0)">
               <I.Volume level={vol === 0 ? 0 : vol < 0.5 ? 0.4 : 1} />
             </button>

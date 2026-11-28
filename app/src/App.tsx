@@ -18,6 +18,7 @@ import { PlaylistEditor } from './components/PlaylistEditor';
 import { Welcome } from './components/Welcome';
 import { UpdateNotice } from './components/UpdateNotice';
 import { Notifier } from './components/Notifier';
+import { LayoutEditor, LayoutStyle } from './components/LayoutEditor';
 import { refreshFeed } from './engine/discover';
 import { isDesktop } from './lib/bridge';
 import { Cross, Circle, Triangle, Square, Shuffle, Sparkle } from './components/Icons';
@@ -427,13 +428,14 @@ export function App() {
   return (
     <div className="viewport">
       <div
-        className={`stage${glitch ? ' glitching' : ''}${reduced ? ' reduced' : ''}${fxOn && settings.effects.chroma ? ' chroma' : ''}${settings.highContrast ? ' high-contrast' : ''}${settings.focusAlways ? ' focus-always' : ''}`}
+        className={`stage${glitch ? ' glitching' : ''}${reduced ? ' reduced' : ''}${fxOn && settings.effects.chroma ? ' chroma' : ''}${settings.highContrast ? ' high-contrast' : ''}${settings.focusAlways ? ' focus-always' : ''}${s.layoutEdit ? ' arranging' : ''}${settings.layout.stack === 'horizontal' ? ' stack-h' : ''}`}
         data-tone-status={screen === 'launch' ? 'dark' : tones.status}
         data-tone-hud={tones.hud}
         data-tone-prompt={screen === 'launch' ? 'dark' : tones.prompt}
         data-tone-mini={tones.mini}
         style={{ transform: `translate(-50%, -50%) scale(${scale})`, ['--scan' as string]: fxOn && settings.effects.vhs ? settings.effects.scanlineStrength : 0, ['--anim' as string]: anim, ['--fx' as string]: fxOn ? settings.effects.intensity : 0, ['--text-scale' as string]: settings.textScale }}
       >
+        <LayoutStyle />
         <div className="stage-content">
           <Background night={screen === 'launch'} dim={settingsOpen} halftoneOn={settings.effects.halftone} bg={settings.background} onTones={setTones} />
           {screen === 'loading' && (
@@ -451,6 +453,7 @@ export function App() {
               onSelect={(i) => { setSel(i); play('tick'); }}
               onStep={step}
               onOpen={() => (screen === 'library' ? void openItem() : front && launch(rowsFor(front).map((r) => r.trackId), 0))}
+              horizontal={settings.layout.stack === 'horizontal'}
             />
           )}
 
@@ -472,6 +475,7 @@ export function App() {
                       <div className="a">{front.subtitle}{front.source && front.source !== 'demo' ? ` · ${front.source}` : front.source === 'demo' ? ' · demo' : ''}</div>
                     </div>
                   )}
+                  <NowPlayingBar onOpen={() => { play('confirm'); go('player'); }} />
                   <div className="shelf-switch ui-text" role="group" aria-label="Shelf">
                     <button aria-pressed={shelf === 'albums'} onClick={() => switchShelf('albums')}>Albums</button>
                     <button aria-pressed={shelf === 'playlists'} onClick={() => switchShelf('playlists')}>Playlists</button>
@@ -545,11 +549,34 @@ export function App() {
           {menu && <Menu items={menu.items} x={menu.x} y={menu.y} onClose={() => setMenu(null)} />}
           {s.toast && <div className={`toast ${s.toast.tone}`} role="status">{s.toast.text}</div>}
         </div>
+        <LayoutEditor scale={scale} />
         <Effects fx={settings.effects} reduced={reduced} />
       </div>
     </div>
   );
 }
+
+/** What is playing right now, with a way back to the player that does not restart the song. */
+function NowPlayingBar({ onOpen }: { onOpen: () => void }) {
+  const track = useStore((st) => (st.index >= 0 ? st.tracks[st.queue[st.index]] : undefined));
+  const playing = useStore((st) => st.playing);
+  if (!track) return null;
+  return (
+    <div className="now-bar ui-text">
+      <button className="now-open" onClick={onOpen} aria-label={`Now playing: ${track.title} by ${track.artist}. Open the player`} title="Open the player (V)">
+        {track.artwork ? <img src={track.artwork} alt="" width={40} height={40} /> : <span className="art" aria-hidden />}
+        <span className="txt">
+          <small>{playing ? 'Now playing' : 'Paused'}</small>
+          <b>{track.title}</b>
+          <span>{track.artist}</span>
+        </span>
+      </button>
+      <button className="now-toggle" onClick={() => controller.toggle()} aria-label={playing ? 'Pause' : 'Play'}>{playing ? <PauseGlyph /> : <PlayGlyph />}</button>
+    </div>
+  );
+}
+const PlayGlyph = () => <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" /></svg>;
+const PauseGlyph = () => <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden><path d="M7 5.5h3.5v13H7zM13.5 5.5H17v13h-3.5z" fill="currentColor" /></svg>;
 
 function InfoPanel({ screen, item }: { screen: string; item?: StackItem }) {
   const shuffle = useStore((s) => s.shuffle);
