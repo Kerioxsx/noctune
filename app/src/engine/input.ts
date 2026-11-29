@@ -82,6 +82,11 @@ export function installGamepad() {
   let raf = 0;
   const tick = () => {
     raf = requestAnimationFrame(tick);
+    // Only while Noctune is the focused window: a controller used in a game must not drive the app too.
+    if (!document.hasFocus()) {
+      held.clear();
+      return;
+    }
     const pads = navigator.getGamepads?.() ?? [];
     const now = performance.now();
     const pressed = new Set<string>();
