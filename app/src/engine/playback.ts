@@ -31,12 +31,81 @@ interface Backend {
   stop(): void;
 }
 
+// ------------------------------------------------- silent video on top
+/**
+ * The official video playing muted over a song whose sound comes from elsewhere
+ * (your file, or Spotify). The music starts at once; the video joins when it is
+ * ready and is kept in time with the music's clock.
+ */
+class VideoFollower {
+  active = false;
+  private lead = 0;
+  private leadKey = '';
+  private trackId = '';
+  async attach(t: LibraryTrack, playing: boolean, time: number) {
+    if (!t.youtubeId) return;
+    const yt = controller.youtube;
+    this.detach();
+    this.trackId = t.id;
+    yt.follower = true;
+    yt.onFollowerFail = () => {
+      this.active = false;
+      useStore.setState({ spotifyVideo: false });
+    };
+    try {
+      await yt.load(t, playing, time + this.leadFor(t));
+      if (this.trackId !== t.id) return;
+      yt.setVolume(0, true);
+      this.active = true;
+      useStore.setState({ spotifyVideo: true });
+    } catch {
+      yt.onFollowerFail?.();
+    }
+  }
+  detach() {
+    const yt = controller.youtube;
+    if (!this.active && !yt.follower) return;
+    yt.stop();
+    yt.follower = false;
+    yt.onFollowerFail = null;
+    this.active = false;
+    this.trackId = '';
+    useStore.setState({ spotifyVideo: false });
+  }
+  /** How far into the video the song starts (measured; see videoLead). */
+  private leadFor(t: LibraryTrack) {
+    const len = controller.youtube.duration();
+    const key = `${t.id}:${Math.round(len)}`;
+    if (len > 0 && key !== this.leadKey) {
+      this.leadKey = key;
+      this.lead = 0;
+      void videoLead(t, len).then((r) => {
+        if (this.leadKey === key) this.lead = r.lead;
+      });
+    }
+    return this.lead;
+  }
+  /** Keep the picture with the music: called often with the music's own clock. */
+  sync(time: number, playing: boolean) {
+    if (!this.active || useStore.getState().adShowing) return;
+    const t = controller.playing;
+    if (!t || t.id !== this.trackId) return;
+    const yt = controller.youtube;
+    const target = time + this.leadFor(t);
+    if (Math.abs(yt.time() - target) > 0.8) yt.seek(target);
+    if (playing) yt.play();
+    else yt.pause();
+  }
+}
+
 // ------------------------------------------------------------------ media
 class MediaBackend implements Backend {
   kind = 'media' as const;
   el: HTMLVideoElement;
   caps: Capabilities = { seek: true, volume: true, eq: true, repeatOne: true, video: true };
   private routed = false;
+  readonly video = new VideoFollower();
+  private lastSync = 0;
 
   constructor() {
     const el = document.createElement('video');
@@ -48,8 +117,22 @@ class MediaBackend implements Backend {
     this.el = el;
     el.addEventListener('ended', () => controller.handleEnded());
     el.addEventListener('waiting', () => useStore.setState({ buffering: true }));
-    el.addEventListener('playing', () => useStore.setState({ buffering: false, playing: true, error: null }));
-    el.addEventListener('pause', () => useStore.setState({ playing: false }));
+    el.addEventListener('playing', () => {
+      useStore.setState({ buffering: false, playing: true, error: null });
+      this.video.sync(el.currentTime, true);
+    });
+    el.addEventListener('pause', () => {
+      useStore.setState({ playing: false });
+      this.video.sync(el.currentTime, false);
+    });
+    el.addEventListener('seeked', () => this.video.sync(el.currentTime, !el.paused));
+    el.addEventListener('timeupdate', () => {
+      const now = performance.now();
+      if (now - this.lastSync > 1000) {
+        this.lastSync = now;
+        this.video.sync(el.currentTime, !el.paused);
+      }
+    });
     el.addEventListener('canplay', () => useStore.setState({ buffering: false }));
     el.addEventListener('error', () => {
       const code = el.error?.code;
@@ -61,6 +144,7 @@ class MediaBackend implements Backend {
   async load(t: LibraryTrack, autoplay: boolean, startAt: number) {
     const src = t.videoUrl ?? t.audioUrl;
     if (!src) throw new Error('No playable file for this track.');
+    this.video.detach(); // the previous song's video must not stay up
     this.el.src = src;
     this.caps.video = !!t.videoUrl || !!t.isVideo;
     if (!this.routed) this.routed = audio.attach(this.el);
@@ -76,6 +160,8 @@ class MediaBackend implements Backend {
       });
     }
     if (autoplay) await this.play();
+    // your own file plays at once; its official video joins silently when ready
+    if (t.youtubeId && !t.videoUrl && !t.isVideo) void this.video.attach(t, autoplay, startAt);
   }
   async play() {
     audio.resume();
@@ -116,6 +202,7 @@ class MediaBackend implements Backend {
     return b.length ? b.end(b.length - 1) : 0;
   }
   stop() {
+    this.video.detach();
     this.el.pause();
     this.el.removeAttribute('src');
     this.el.load();
@@ -125,8 +212,6 @@ class MediaBackend implements Backend {
 // --------------------------------------------------------- Spotify Connect
 class SpotifyBackend implements Backend {
   kind = 'spotify' as const;
-  /** the official video plays silently on top while Spotify plays the song (so it counts in Spotify stats) */
-  withVideo = false;
   caps: Capabilities = { seek: true, volume: true, eq: false, repeatOne: true, video: false };
   private state: RemoteState = { active: false, playing: false, positionMs: 0, durationMs: 0 };
   private at = performance.now();
@@ -147,57 +232,17 @@ class SpotifyBackend implements Backend {
     // Spotify takes a moment to really start: line the clock up with it once, straight away
     if (autoplay) window.setTimeout(() => void this.refresh(), 900);
     useStore.setState({ playing: autoplay, buffering: false });
-    if (t.youtubeId) void this.attachVideo(t);
+    if (t.youtubeId) this.attachVideo(t);
   }
-  /** Show the song's official video, muted, following Spotify's position. */
-  async attachVideo(t: LibraryTrack) {
-    if (!t.youtubeId || t.providerUri !== this.uri) return;
-    const yt = controller.youtube;
-    yt.follower = true;
-    yt.onFollowerFail = () => {
-      this.withVideo = false;
-      useStore.setState({ spotifyVideo: false });
-    };
-    try {
-      await yt.load(t, this.state.playing, this.time());
-      yt.setVolume(0, true);
-      this.withVideo = true;
-      useStore.setState({ spotifyVideo: true });
-    } catch {
-      yt.onFollowerFail?.();
-    }
+  readonly video = new VideoFollower();
+  attachVideo(t: LibraryTrack) {
+    if (t.youtubeId && t.providerUri === this.uri) void this.video.attach(t, this.state.playing, this.time());
   }
   private detachVideo() {
-    if (!this.withVideo && !controller.youtube.follower) return;
-    controller.youtube.stop();
-    controller.youtube.follower = false;
-    controller.youtube.onFollowerFail = null;
-    this.withVideo = false;
-    useStore.setState({ spotifyVideo: false });
-  }
-  /** How far into the video the song starts (measured; see videoLead). */
-  private lead = 0;
-  private leadFor = '';
-  private videoLead() {
-    const t = controller.playing;
-    const len = controller.youtube.duration();
-    const key = t ? `${t.id}:${Math.round(len)}` : '';
-    if (t && len > 0 && key !== this.leadFor) {
-      this.leadFor = key;
-      this.lead = 0;
-      void videoLead(t, len).then((r) => {
-        if (this.leadFor === key) this.lead = r.lead;
-      });
-    }
-    return this.lead;
+    this.video.detach();
   }
   private syncVideo() {
-    if (!this.withVideo || useStore.getState().adShowing) return;
-    const yt = controller.youtube;
-    const target = this.time() + this.videoLead();
-    if (Math.abs(yt.time() - target) > 0.8) yt.seek(target);
-    if (this.state.playing) yt.play();
-    else yt.pause();
+    this.video.sync(this.time(), this.state.playing);
   }
   private quietUntil = 0;
   private endTimer: number | undefined;
@@ -246,7 +291,7 @@ class SpotifyBackend implements Backend {
     }
   }
   async play() {
-    if (this.withVideo) controller.youtube.play();
+    if (this.video.active) controller.youtube.play();
     await bridge.providers.remote({ op: 'resume' }).catch(() => spotifyPlay([this.uri], Math.round(this.time() * 1000)).catch((e) => controller.fail((e as Error).message)));
     this.state.playing = true;
     this.at = performance.now();
@@ -254,13 +299,13 @@ class SpotifyBackend implements Backend {
   pause() {
     this.state.positionMs = this.time() * 1000;
     this.state.playing = false;
-    if (this.withVideo) controller.youtube.pause();
+    if (this.video.active) controller.youtube.pause();
     void bridge.providers.remote({ op: 'pause' }).catch((e) => !/rate limit/i.test((e as Error).message) && controller.fail((e as Error).message, { recover: false }));
   }
   seek(t: number) {
     this.state.positionMs = t * 1000;
     this.at = performance.now();
-    if (this.withVideo) controller.youtube.seek(t + this.videoLead());
+    if (this.video.active) this.video.sync(t, this.state.playing);
     void bridge.providers.remote({ op: 'seek', ms: t * 1000 }).catch((e) => !/rate limit/i.test((e as Error).message) && controller.fail((e as Error).message, { recover: false }));
   }
   private volTimer: number | undefined;
@@ -804,6 +849,8 @@ class Controller {
   backendFor(t: LibraryTrack): Backend {
     // Spotify songs play on Spotify (counted in Spotify stats); their video plays silently on top
     if (t.source === 'spotify' && t.providerUri && useStore.getState().settings.spotifyStats && !t.spotifyFailed) return this.spotify;
+    // your own file plays itself (the video joins on top); songs that only exist as a video play from YouTube
+    if (t.youtubeId && t.audioUrl && !t.videoUrl) return this.media;
     if (t.youtubeId) return this.youtube;
     if (t.source === 'spotify') return this.spotify;
     return this.media;
@@ -859,7 +906,10 @@ class Controller {
     // Play the official music video when the song has one (a video file next to the song wins).
     if (s.settings.autoVideo && !t.youtubeId && !t.videoUrl && !t.isVideo) {
       const lookup = officialVideo(t);
-      const id = await Promise.race([lookup, sleep(4000).then(() => null)]);
+      // Spotify songs start at once (the video joins silently when found); others wait a moment at most.
+      const viaSpotify = t.source === 'spotify' && !!t.providerUri && s.settings.spotifyStats && !t.spotifyFailed;
+      const ownSound = viaSpotify || (!!t.audioUrl && !t.videoUrl);
+      const id = ownSound ? null : await Promise.race([lookup, sleep(900).then(() => null)]);
       if (mine !== this.indexToken) return; // the user moved on while we looked
       if (id) {
         t = { ...t, youtubeId: id };
@@ -875,7 +925,12 @@ class Controller {
           useStore.setState({ tracks: { ...st.tracks, [song.id]: withVideo } });
           if (this.active === this.spotify && this.backendFor(withVideo) === this.spotify) {
             this.playing = withVideo;
-            void this.spotify.attachVideo(withVideo);
+            this.spotify.attachVideo(withVideo);
+            return;
+          }
+          if (this.active === this.media && this.backendFor(withVideo) === this.media) {
+            this.playing = withVideo;
+            void this.media.video.attach(withVideo, !this.media.el.paused, this.media.time());
             return;
           }
           void this.loadTrack(withVideo, st.playing, this.active.time());
@@ -903,6 +958,9 @@ class Controller {
       if (token !== this.loadToken) return true;
       this.applyVolume();
       this.updateMediaSession(t);
+      // get the next songs ready while this one plays, so skipping starts them at once
+      const q = useStore.getState();
+      void prefetchSongs(q.queue.slice(q.index + 1, q.index + 4));
       // keep the provider's own repeat in sync where it owns the queue
       if (t.source === 'spotify') void bridge.providers.remote({ op: 'repeat', mode: useStore.getState().repeat === 'one' ? 'track' : 'off' }).catch(() => undefined);
       return true;

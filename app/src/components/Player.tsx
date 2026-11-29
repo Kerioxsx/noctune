@@ -460,8 +460,8 @@ export function Player({ visible, onBack, onQueue, onMenu, fullscreen }: { visib
 
   const caps = controller.caps;
   const kind = controller.active.kind;
-  const hasVideo = !!track && (kind === 'youtube' || (kind === 'spotify' && spotifyVideo) || (kind === 'media' && (!!track.videoUrl || !!track.isVideo)));
-  controller.media.el.classList.toggle('audio-only', !(kind === 'media' && hasVideo));
+  const hasVideo = !!track && (kind === 'youtube' || ((kind === 'spotify' || kind === 'media') && spotifyVideo) || (kind === 'media' && (!!track.videoUrl || !!track.isVideo)));
+  controller.media.el.classList.toggle('audio-only', !(kind === 'media' && (!!track?.videoUrl || !!track?.isVideo)));
   const align = useVideoAlignment(track, kind === 'youtube', kind === 'youtube' ? clock.duration : 0);
   const offset = (track ? settings.lyrics.offsets[track.id] ?? 0 : 0) - (align?.shift ?? 0);
   const vol = settings.muted ? 0 : settings.volume;
@@ -476,11 +476,11 @@ export function Player({ visible, onBack, onQueue, onMenu, fullscreen }: { visib
   return (
     <div className={`player${idle && playing && !error ? ' idle' : ''}`} style={{ visibility: visible ? 'visible' : 'hidden', ['--lyric-bg' as string]: settings.lyrics.backdrop, ['--lyric-size' as string]: settings.lyrics.size }} aria-hidden={!visible}>
       <div className="media-host" ref={mediaHost} style={{ display: kind === 'media' ? undefined : 'none' }} />
-      <div className="yt-host-wrap" ref={ytHost} style={{ display: kind === 'youtube' || (kind === 'spotify' && spotifyVideo) ? undefined : 'none' }} />
+      <div className="yt-host-wrap" ref={ytHost} style={{ display: kind === 'youtube' || ((kind === 'spotify' || kind === 'media') && spotifyVideo) ? undefined : 'none' }} />
       {track && !hasVideo && <Visualizer track={track} />}
       <div className="top-line">
         <span>{track ? `${track.album} · ${(controller.playing ?? track).source === 'demo' ? 'demo' : (controller.playing ?? track).source}` : ''}</span>
-        <span>{adShowing ? 'YouTube ad · the song starts after it' : buffering ? 'Buffering…' : kind === 'spotify' ? (spotifyVideo ? 'Playing on Spotify · official video' : 'Playing on Spotify') : kind === 'youtube' ? 'Official video · YouTube player' : hasVideo ? 'Video' : 'Audio'}</span>
+        <span>{adShowing ? 'YouTube ad · the song starts after it' : buffering ? 'Buffering…' : kind === 'spotify' ? (spotifyVideo ? 'Playing on Spotify · official video' : 'Playing on Spotify') : kind === 'media' && spotifyVideo ? 'Your file · official video' : kind === 'youtube' ? 'Official video · YouTube player' : hasVideo ? 'Video' : 'Audio'}</span>
       </div>
       {adShowing && kind === 'youtube' && <span className="ad-badge" aria-hidden>AD</span>}
       {notice && !error && (
@@ -490,7 +490,7 @@ export function Player({ visible, onBack, onQueue, onMenu, fullscreen }: { visib
         </div>
       )}
       {visible && track && <LyricsView lyrics={align?.lyrics ?? lyrics} state={state} time={clock.time} offset={offset} />}
-      {error && (
+      {error && !/JSON|Unexpected (token|end)|non-whitespace/i.test(error) && (
         <div className="player-error" role="alert">
           {error}
           <div>
