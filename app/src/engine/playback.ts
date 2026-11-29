@@ -353,10 +353,21 @@ const YT_ERRORS: Record<number, string> = {
  * commands, and only messages from that iframe are accepted.
  */
 /** YouTube's full page plays label videos that refuse to embed. Only the video is shown. */
-const PAGE_CSS = `html,body{overflow:hidden!important;background:#000!important}
-#movie_player{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:2147483647!important;background:#000!important}
-#movie_player video{width:100vw!important;height:100vh!important;left:0!important;top:0!important;object-fit:contain!important}
-.ytp-caption-window-container,.caption-window,.ytp-chrome-top,.ytp-chrome-bottom,.ytp-gradient-top,.ytp-gradient-bottom,.ytp-pause-overlay,.ytp-ce-element,.ytp-watermark,.iv-branding,.ytp-paid-content-overlay,.ytp-cards-teaser,.ytp-cards-button,.ytp-endscreen-content,.ytp-autonav-endscreen-countdown-overlay,.ytp-spinner-message,.ytp-contextmenu,ytd-popup-container,tp-yt-iron-overlay-backdrop{display:none!important}`;
+const PAGE_CSS = `
+/* Show only the video. Everything on YouTube's page is made invisible, then the player alone is
+   made visible again, so a change to YouTube's layout cannot bring its page back into view. */
+html, body { overflow: hidden !important; background: #000 !important; }
+body * { visibility: hidden !important; }
+#movie_player, #movie_player * { visibility: visible !important; }
+/* parents of the player must not trap it (transforms make 'fixed' relative to them) */
+body *:has(#movie_player) { transform: none !important; filter: none !important; contain: none !important; perspective: none !important; will-change: auto !important; }
+#movie_player { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; z-index: 2147483647 !important; background: #000 !important; }
+#movie_player video { width: 100vw !important; height: 100vh !important; left: 0 !important; top: 0 !important; object-fit: contain !important; }
+/* YouTube's own player controls, titles, end screens, cards and captions stay hidden */
+#movie_player :is(.ytp-chrome-top, .ytp-chrome-bottom, .ytp-gradient-top, .ytp-gradient-bottom, .ytp-pause-overlay, .ytp-ce-element, .ytp-watermark, .iv-branding,
+  .ytp-paid-content-overlay, .ytp-cards-teaser, .ytp-cards-button, .ytp-endscreen-content, .ytp-autonav-endscreen-countdown-overlay, .ytp-spinner-message,
+  .ytp-contextmenu, .ytp-caption-window-container, .caption-window, .ytp-suggested-action, .ytp-player-content.ytp-iv-player-content, .ytp-show-cards-title,
+  .ytp-title, .ytp-impression-link, .ytp-fullerscreen-edu-button, .ytp-overlay-bottom-right) { display: none !important; visibility: hidden !important; }`;
 const PAGE_STATE = `(() => {
   const p = document.getElementById('movie_player');
   if (!p || typeof p.getPlayerState !== 'function') {
@@ -545,7 +556,9 @@ class YouTubeBackend implements Backend {
     this.info = { ...this.info, state: -1, at: performance.now() };
     useStore.setState({ buffering: true });
     // only YouTube's own page gets the video-only look; Google's check pages stay as they are
-    v.addEventListener('dom-ready', () => /^https:\/\/www\.youtube\.com\/watch/.test(v.getURL()) && void v.insertCSS(PAGE_CSS).catch(() => undefined));
+    const style = () => /^https:\/\/www\.youtube\.com\/watch/.test(v.getURL()) && void v.insertCSS(PAGE_CSS).catch(() => undefined);
+    v.addEventListener('dom-ready', style);
+    v.addEventListener('did-navigate-in-page', style);
     let check = false;
     v.addEventListener('did-navigate', (e) => {
       const url = (e as Event & { url: string }).url;
