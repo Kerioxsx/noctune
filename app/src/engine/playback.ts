@@ -367,7 +367,9 @@ body *:has(#movie_player) { transform: none !important; filter: none !important;
 #movie_player :is(.ytp-chrome-top, .ytp-chrome-bottom, .ytp-gradient-top, .ytp-gradient-bottom, .ytp-pause-overlay, .ytp-ce-element, .ytp-watermark, .iv-branding,
   .ytp-paid-content-overlay, .ytp-cards-teaser, .ytp-cards-button, .ytp-endscreen-content, .ytp-autonav-endscreen-countdown-overlay, .ytp-spinner-message,
   .ytp-contextmenu, .ytp-caption-window-container, .caption-window, .ytp-suggested-action, .ytp-player-content.ytp-iv-player-content, .ytp-show-cards-title,
-  .ytp-title, .ytp-impression-link, .ytp-fullerscreen-edu-button, .ytp-overlay-bottom-right) { display: none !important; visibility: hidden !important; }`;
+  .ytp-title, .ytp-impression-link, .ytp-fullerscreen-edu-button, .ytp-overlay-bottom-right) { display: none !important; visibility: hidden !important; }
+/* subtitles, whatever YouTube names them this week */
+#movie_player [class*="caption"], #movie_player [id*="caption"], #movie_player [class*="subtitle"] { display: none !important; visibility: hidden !important; }`;
 const PAGE_STATE = `(() => {
   const p = document.getElementById('movie_player');
   if (!p || typeof p.getPlayerState !== 'function') {
@@ -478,6 +480,7 @@ class YouTubeBackend implements Backend {
   private state(s: number) {
     // -1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued
     if (s === this.info.state) return;
+    if (s === 1) this.captionsOff(); // YouTube can turn subtitles back on when a video (or an ad) starts
     this.info.state = s;
     this.info.at = performance.now();
     if (this.follower) return;
@@ -658,6 +661,8 @@ class YouTubeBackend implements Backend {
 
   /** No captions over the video: Noctune shows its own lyrics. */
   private captionsOff() {
+    this.send('setOption', ['captions', 'track', {}]);
+    this.send('setOption', ['cc', 'track', {}]);
     this.send('unloadModule', ['captions']);
     this.send('unloadModule', ['cc']);
   }
