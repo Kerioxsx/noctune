@@ -282,6 +282,20 @@ function registerIpc() {
   });
 }
 
+// One Noctune at a time: a second launch brings the open window forward instead of starting
+// another copy (each copy is a whole set of processes, and security software that holds a
+// launch can otherwise leave several half-started copies behind).
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  });
+}
+
 app.whenReady().then(async () => {
   // Electron grants web permissions (microphone, camera, location, notifications...) by default.
   // Noctune needs none of them, so refuse everything except going full screen.
