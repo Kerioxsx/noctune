@@ -94,6 +94,15 @@ Settings → Layout: **Move things** on the library screen or the player and dra
 
 Settings → Settings → Background: the halftone city or your own picture or animated GIF, with an optional print look. Interface ink switches between light and dark to stay readable on whatever is behind it. The VHS effect (scanlines and a rolling tracking band), grain, vignette and transition glitches can each be turned off; reduced motion follows the system setting.
 
+## Antivirus warnings
+
+Noctune's Windows and macOS builds are not code-signed yet, and new unsigned apps are often held by antivirus "sandbox" or reputation checks (Avast, AVG, Windows SmartScreen). If Noctune hangs on launch or cannot be closed:
+
+- Restart Windows once to clear held processes, then report the file as a false positive to your antivirus (Avast: avast.com/false-positive-file-form.php).
+- Or add an exception for Noctune's install folder (`%LOCALAPPDATA%\Programs\Noctune`).
+
+Signing removes most of this. The release workflow signs Windows builds automatically once `WIN_CERT_PFX_BASE64` (a base64 .pfx) and `WIN_CERT_PASSWORD` are added as repository secrets.
+
 ## Demo library
 
 The six demo albums (music, one music video, timed lyrics and cover art) are generated in code: `npm run gen:demo -w app` (needs ffmpeg) recreates `app/public/demo/`. No third-party media is included.
