@@ -74,7 +74,7 @@ class VideoFollower {
   }
   /** How far into the video the song starts (measured; see videoLead). */
   private leadFor(t: LibraryTrack) {
-    const len = controller.youtube.duration();
+    const len = controller.youtube.videoDuration();
     const key = `${t.id}:${Math.round(len)}`;
     if (len > 0 && key !== this.leadKey) {
       this.leadKey = key;
@@ -404,6 +404,15 @@ class YouTubeBackend implements Backend {
   private vol = { v: 1, muted: false };
   private poll: number | undefined;
   private info = { currentTime: 0, duration: 0, loaded: 0, at: performance.now(), state: -1 };
+  /**
+   * The song inside a longer music video (a story intro, a skit or credits after the
+   * music), in video seconds. Measured from lyrics timed to the video; while it is set,
+   * the clock, length and seeking are the song's, and the song ends at its own end.
+   */
+  private win: { start: number; end: number } | null = null;
+  private winKey = '';
+  private endedAt = '';
+  private endTimer: number | undefined;
   private onMsg = (e: MessageEvent) => this.handle(e);
   /** Silent picture for a song playing on Spotify: the Spotify player owns the clock and the sound. */
   follower = false;
@@ -477,6 +486,37 @@ class YouTubeBackend implements Backend {
     }
   }
 
+  /** Find the song's part of the video once its length is known (never while following Spotify or a file). */
+  private findWindow() {
+    const t = this.track;
+    const len = this.info.duration;
+    if (this.follower || !t || !t.duration || len <= 0) return;
+    const key = `${t.id}:${Math.round(len)}`;
+    if (key === this.winKey) return;
+    this.winKey = key;
+    if (len - t.duration < 8) return; // the video is the song
+    void videoLead(t, len).then((r) => {
+      if (this.winKey !== key || this.track !== t || !r.measured) return;
+      const start = Math.max(0, r.lead - 0.4);
+      const end = Math.min(len, r.lead + t.duration! + 1.5);
+      if (end - start < t.duration! * 0.8 || len - (end - start) < 6) return;
+      const vt = this.rawTime();
+      this.win = { start, end };
+      // still in the intro: go straight to the music
+      if (vt < start - 0.5) this.seekRaw(start);
+    });
+  }
+  private checkEnd() {
+    const w = this.win;
+    if (!w || this.follower || this.info.state !== 1 || !this.track) return;
+    const mark = `${this.track.id}:${this.winKey}`;
+    if (this.rawTime() >= w.end && this.endedAt !== mark) {
+      this.endedAt = mark;
+      this.send('pauseVideo');
+      controller.handleEnded();
+    }
+  }
+
   private state(s: number) {
     // -1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued
     if (s === this.info.state) return;
@@ -494,7 +534,15 @@ class YouTubeBackend implements Backend {
     this.track = t;
     this.wantPlay = autoplay;
     this.mode = 'embed';
-    this.info = { currentTime: startAt, duration: t.duration ?? 0, loaded: 0, at: performance.now(), state: -1 };
+    this.info = { currentTime: startAt, duration: 0, loaded: 0, at: performance.now(), state: -1 };
+    this.win = null;
+    this.winKey = '';
+    this.endedAt = '';
+    clearInterval(this.endTimer);
+    this.endTimer = window.setInterval(() => {
+      this.findWindow();
+      this.checkEnd();
+    }, 250);
     const f = document.createElement('iframe');
     const q = new URLSearchParams({ enablejsapi: '1', controls: '0', rel: '0', playsinline: '1', iv_load_policy: '3', cc_load_policy: '0', autoplay: autoplay ? '1' : '0', start: String(Math.floor(startAt)), ...(this.follower ? { mute: '1' } : {}) });
     f.src = `${YT_ORIGIN}/embed/${t.youtubeId}?${q}`;
@@ -682,27 +730,47 @@ class YouTubeBackend implements Backend {
     this.wantPlay = false;
     this.send('pauseVideo');
   }
-  seek(t: number) {
+  private seekRaw(t: number) {
     this.send('seekTo', [t, true]);
     this.info.currentTime = t;
     this.info.at = performance.now();
+  }
+  seek(t: number) {
+    const w = this.win;
+    if (w) this.endedAt = ''; // seeking back (or repeat one) can reach the end again
+    this.seekRaw(w ? Math.min(w.end - 0.3, w.start + Math.max(0, t)) : t);
   }
   setVolume(v: number, muted: boolean) {
     this.vol = { v, muted };
     this.applyVol();
   }
-  time() {
+  private rawTime() {
     const live = this.info.state === 1 ? (performance.now() - this.info.at) / 1000 : 0;
     return Math.min(this.info.currentTime + live, this.info.duration || Infinity);
   }
-  duration() {
+  /** The video's own length, whatever part of it plays. */
+  videoDuration() {
     return this.info.duration;
   }
+  time() {
+    const w = this.win;
+    const vt = this.rawTime();
+    return w ? Math.max(0, Math.min(w.end - w.start, vt - w.start)) : vt;
+  }
+  duration() {
+    const w = this.win;
+    return w ? w.end - w.start : this.info.duration || this.track?.duration || 0;
+  }
   buffered() {
-    return this.info.loaded * this.info.duration;
+    const w = this.win;
+    const b = this.info.loaded * this.info.duration;
+    return w ? Math.max(0, Math.min(w.end - w.start, b - w.start)) : b;
   }
   stop() {
     clearInterval(this.poll);
+    clearInterval(this.endTimer);
+    this.win = null;
+    this.winKey = '';
     this.ready = null;
     this.frame = null;
     this.view = null;
@@ -765,11 +833,12 @@ export function officialVideo(t: LibraryTrack): Promise<string | null> {
  * timed to the video's own length exist, the first sung line of those and of the
  * song's lyrics are compared. Without that, 0 (the listener can nudge with [ and ]).
  */
-const leadMemo = new Map<string, Promise<{ lead: number; videoLyrics: Lyrics | null }>>();
-export function videoLead(t: LibraryTrack, videoLength: number): Promise<{ lead: number; videoLyrics: Lyrics | null }> {
+type Lead = { lead: number; videoLyrics: Lyrics | null; measured: boolean };
+const leadMemo = new Map<string, Promise<Lead>>();
+export function videoLead(t: LibraryTrack, videoLength: number): Promise<Lead> {
   const song = t.duration ?? 0;
   const len = Math.round(videoLength);
-  if (!song || !len || Math.abs(len - song) <= 2.5 || !lookable(t)) return Promise.resolve({ lead: 0, videoLyrics: null });
+  if (!song || !len || Math.abs(len - song) <= 2.5 || !lookable(t)) return Promise.resolve({ lead: 0, videoLyrics: null, measured: false });
   const key = `${t.id}:${len}`;
   let p = leadMemo.get(key);
   if (!p) {
@@ -780,9 +849,10 @@ export function videoLead(t: LibraryTrack, videoLength: number): Promise<{ lead:
       const first = (l: Lyrics | null) => (l && l.synced ? l.lines.find((x) => x.text)?.t : undefined);
       const fv = first(v);
       const fs = first(sl);
-      const lead = fv !== undefined && fs !== undefined ? Math.max(-5, Math.min(len - song + 5, fv - fs)) : 0;
-      return { lead, videoLyrics: v && v.synced ? v : null };
-    })().catch(() => ({ lead: 0, videoLyrics: null }));
+      const measured = fv !== undefined && fs !== undefined;
+      const lead = measured ? Math.max(-5, Math.min(len - song + 5, fv - fs)) : 0;
+      return { lead, videoLyrics: v && v.synced ? v : null, measured };
+    })().catch(() => ({ lead: 0, videoLyrics: null, measured: false }));
     leadMemo.set(key, p);
   }
   return p;

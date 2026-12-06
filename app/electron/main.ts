@@ -263,6 +263,8 @@ function registerIpc() {
   ipcMain.handle('shell:openExternal', (_e, url: string) => {
     // https links, and the bare spotify: scheme to open the Spotify app
     if (/^https:\/\//.test(url) || url === 'spotify:') return shell.openExternal(url);
+    // the Report a bug button: an email to the developer, nothing else
+    if (/^mailto:keiroxms@gmail\.com(\?[^\s]*)?$/.test(url)) return shell.openExternal(url);
   });
   ipcMain.handle('app:clearCache', async () => {
     await session.defaultSession.clearCache();

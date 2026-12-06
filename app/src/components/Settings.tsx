@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { BUG_EMAIL, bugReportUrl } from '../lib/bug';
 import { useStore, SETTINGS_TABS, DEFAULT_KEYMAP, DEFAULT_SETTINGS, applyLibrary, loadProviders, saveProfile, type SettingsTab, type Action } from '../store';
 import { useActions, captureNextKey } from '../engine/input';
 import { play } from '../engine/sound';
@@ -201,6 +202,7 @@ function GeneralTab() {
       </Group>
       <Group title="About">
         <AboutRow />
+        <BugRow />
         <SupportRow />
         <div className="row"><div className="row-l"><span>Troubleshooting</span><small>No sound: check the system output device and that the volume slider is above 0. Video will not play: the format may be unsupported on this OS; MP4 (H.264/AAC) works everywhere.</small></div></div>
       </Group>
@@ -213,6 +215,15 @@ function SupportRow() {
     <div className="row">
       <div className="row-l"><span>Buy me a coffee</span><small>Noctune is free and made by one person. If you enjoy it, a coffee helps keep it going (Cash App).</small></div>
       <div className="row-r"><button className="btn" onClick={() => void bridge.openExternal(TIP_URL)}>☕ Buy me a coffee</button></div>
+    </div>
+  );
+}
+
+function BugRow() {
+  return (
+    <div className="row">
+      <div className="row-l"><span>Report a bug</span><small>Something broken or odd? Opens an email to {BUG_EMAIL} with your Noctune version filled in. A screenshot helps.</small></div>
+      <div className="row-r"><button className="btn" onClick={() => void bridge.openExternal(bugReportUrl())}>Report a bug</button></div>
     </div>
   );
 }

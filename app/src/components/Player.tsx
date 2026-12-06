@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { bugReportUrl } from '../lib/bug';
 import { useStore, currentTrack } from '../store';
 import { controller, onlineLyrics, videoLead } from '../engine/playback';
 import { audio } from '../engine/audio';
@@ -117,8 +118,9 @@ function LyricsView({ lyrics, state, time, offset }: { lyrics: Lyrics | null; st
   const waiting = (!cur || !cur.text) && nextT - gapStart > 4;
   // lines on screen: the one just sung, the current one, and what comes next
   const shown: { k: number; role: 'past' | 'current' | 'next' | 'later' }[] = [];
-  for (let k = Math.max(0, i - 1); k <= Math.min(lines.length - 1, i + 1); k++) {
-    if (k < 0) continue;
+  // before the first line only the opening lines show (listing line 0 twice gave two
+  // elements the same key, and React then left a stale copy on screen for the whole song)
+  if (i >= 0) for (let k = Math.max(0, i - 1); k <= Math.min(lines.length - 1, i + 1); k++) {
     const role = k < i ? 'past' : k === i ? 'current' : k === i + 1 ? 'next' : 'later';
     if (role !== 'current' && !showNext && role !== 'past') continue;
     shown.push({ k, role });
@@ -496,6 +498,7 @@ export function Player({ visible, onBack, onQueue, onMenu, fullscreen }: { visib
           <div>
             <button onClick={() => controller.next()}>Skip to next track</button>
             <button onClick={onBack}>Back to library</button>
+            <button onClick={() => void bridge.openExternal(bugReportUrl(error))}>Report a bug</button>
           </div>
         </div>
       )}
