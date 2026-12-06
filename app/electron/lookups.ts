@@ -21,7 +21,7 @@ export interface SongQuery {
 
 type Cache<T> = Record<string, { v: T | null; at: number }>;
 // v2: queries are cleaned first (main artist, no "Remastered"/"feat." tails), so earlier misses are retried
-const key = (q: SongQuery) => `v4::${q.artist.toLowerCase().trim()}::${q.title.toLowerCase().trim()}`;
+const key = (q: SongQuery) => `v5::${q.artist.toLowerCase().trim()}::${q.title.toLowerCase().trim()}`;
 
 /** First credited artist: "A, B", "A & B", "A feat. B", "A x B" all become "A". */
 export function mainArtist(artist: string) {

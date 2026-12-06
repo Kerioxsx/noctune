@@ -209,6 +209,8 @@ export async function searchOfficialVideo(q: VideoQuery): Promise<string | null>
     let score = 10 - i; // YouTube's own ranking
     if (/official (music )?video|music video|\bmv\b/.test(vt)) score += 20;
     if (/official/.test(vt)) score += 5;
+    // a cut close to the song's length beats a long story version (intro skits, credits)
+    if (q.duration && len) score -= Math.max(0, len - q.duration - 12) / 8;
     if (!best || score > best.score) best = { id: r.videoId, score };
   });
   return (best as { id: string } | null)?.id ?? null;
