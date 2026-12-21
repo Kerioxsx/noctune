@@ -117,7 +117,7 @@ jobs:
             - Windows: Noctune-Setup.exe, or Noctune-Portable.exe with no install
             - Linux: Noctune-linux.AppImage, Noctune-linux.deb or Noctune-linux.tar.gz
 
-            macOS builds are not signed yet: the first time, right-click Noctune and choose Open.
+            macOS builds are not notarized yet. The first time, macOS may say it can't verify Noctune: open System Settings → Privacy & Security and choose Open Anyway. If it says the app is "damaged", run `xattr -cr /Applications/Noctune.app` in Terminal once.
 
   website:
     runs-on: ubuntu-latest
