@@ -56,7 +56,23 @@ jobs:
           for v in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID WIN_CSC_LINK WIN_CSC_KEY_PASSWORD; do
             if [ -z "${!v}" ]; then unset "$v"; fi
           done
-          npx electron-builder ${{ matrix.target }} --publish never
+          # Without an Apple certificate, sign the Mac app ad-hoc. Electron's fuses are flipped after
+          # its own signature is made, so an unsigned build is killed on launch ("Code Signature
+          # Invalid") and macOS calls the downloaded app "damaged".
+          extra=""
+          if [ "${{ matrix.target }}" = "--mac" ] && [ -z "${CSC_LINK:-}" ]; then extra="-c.mac.identity=-"; fi
+          npx electron-builder ${{ matrix.target }} $extra --publish never
+      - name: Verify the Mac signature
+        if: matrix.target == '--mac'
+        working-directory: app
+        shell: bash
+        run: |
+          for d in release/mac*/Noctune.app; do
+            echo "== $d"
+            codesign --verify --deep --strict --verbose=2 "$d"
+            codesign -dv "$d" 2>&1 | head -6
+            codesign --verify --strict --verbose=2 "$d/Contents/Frameworks/Electron Framework.framework"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: noctune-${{ runner.os }}
