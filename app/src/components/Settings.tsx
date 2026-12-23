@@ -236,7 +236,7 @@ function AboutRow() {
     <div className="row">
       <div className="row-l">
         <span>Noctune {bridge.version}</span>
-        <small>{isDesktop ? text || `Desktop · ${bridge.platform}. Updates download and install inside the app.` : 'Web preview · library and providers need the desktop app'}</small>
+        <small>{isDesktop ? text || `Desktop · ${bridge.platform}. Updates download and install inside the app.` : bridge.platform === 'web' ? 'Web preview · library and providers need the desktop app' : `Noctune for ${bridge.platform === 'ios' ? 'iPhone' : 'Android'}. New versions are on the Noctune website and GitHub.`}</small>
       </div>
       {isDesktop && (action ? <button className="btn primary" onClick={action.run}>{action.label}</button> : <button className="btn" disabled={busy} onClick={() => void bridge.updates.check()}>{busy ? 'Working…' : 'Check for updates'}</button>)}
     </div>

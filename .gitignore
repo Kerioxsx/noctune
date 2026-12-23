@@ -13,3 +13,5 @@ website/dist/
 .impeccable/
 skills-lock.json
 website/.taste-skill/
+app/dist-mobile/
+app/release-mobile/
