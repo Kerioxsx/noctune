@@ -60,7 +60,9 @@ jobs:
           # its own signature is made, so an unsigned build is killed on launch ("Code Signature
           # Invalid") and macOS calls the downloaded app "damaged".
           extra=""
-          if [ "${{ matrix.target }}" = "--mac" ] && [ -z "${CSC_LINK:-}" ]; then extra="-c.mac.identity=-"; fi
+          # electron-builder skips signing on pull requests; with no certificate there is no secret
+          # to protect, so force the ad-hoc signature there too and the check below is real.
+          if [ "${{ matrix.target }}" = "--mac" ] && [ -z "${CSC_LINK:-}" ]; then extra="-c.mac.identity=-"; export CSC_FOR_PULL_REQUEST=true; fi
           npx electron-builder ${{ matrix.target }} $extra --publish never
       - name: Verify the Mac signature
         if: matrix.target == '--mac'
