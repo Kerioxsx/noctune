@@ -1,7 +1,7 @@
 {
   "name": "noctune",
   "productName": "Noctune",
-  "version": "0.3.14",
+  "version": "0.3.15",
   "description": "A retro console-style music player with stacked album cards, a spinning disc, synced lyrics and music videos.",
   "author": "Noctune",
   "license": "MIT",
@@ -16,27 +16,37 @@
     "dist": "npm run build && electron-builder",
     "dist:linux": "npm run build && electron-builder --linux",
     "dist:mac": "npm run build && electron-builder --mac",
-    "dist:win": "npm run build && electron-builder --win"
+    "dist:win": "npm run build && electron-builder --win",
+    "build:mobile": "tsc --noEmit && VITE_MOBILE=true vite build --config vite.mobile.config.ts",
+    "cap:sync": "npm run build:mobile && cap sync"
   },
   "devDependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/ios": "^9.2.1",
     "@types/node": "^22.9.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^5.2.0",
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
     "esbuild": "^0.28.2",
     "music-metadata": "^13.0.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "typescript": "^5.6.3",
     "vite": "^7.3.8",
-    "zustand": "^4.5.5",
-    "electron-updater": "^6.8.11"
+    "zustand": "^4.5.5"
   },
   "repository": {
     "type": "git",
     "url": "https://github.com/kerioxsx/noctune.git"
   },
-  "homepage": "https://github.com/kerioxsx/noctune"
+  "homepage": "https://github.com/kerioxsx/noctune",
+  "dependencies": {
+    "@capacitor/browser": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/status-bar": "^9.0.3"
+  }
 }

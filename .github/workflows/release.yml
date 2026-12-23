@@ -89,11 +89,99 @@ jobs:
             app/release/latest*.yml
           if-no-files-found: error
 
+  # Phone apps. They share the web UI with the desktop app (app/src/mobile holds the phone-only parts).
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # the Capacitor command line needs Node 24
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run build:mobile -w app
+      - name: Copy the web app into the Android project
+        working-directory: app
+        run: npx cap sync android
+      - name: Signing key
+        # A key you keep (secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD) lets new versions install over old ones.
+        # Without it a new key is made for this build, and Android asks to uninstall the old version first.
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/noctune.jks"
+            pass="$KS_PASS"
+          else
+            pass="$(openssl rand -hex 16)"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/noctune.jks" -storepass "$pass" -keypass "$pass" -alias noctune -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Noctune"
+          fi
+          echo "ANDROID_KEYSTORE=$RUNNER_TEMP/noctune.jks" >> "$GITHUB_ENV"
+          echo "::add-mask::$pass"
+          echo "ANDROID_KEYSTORE_PASSWORD=$pass" >> "$GITHUB_ENV"
+      - name: Build the APK
+        working-directory: app/android
+        run: |
+          v=$(node -p "require('../package.json').version")
+          code=$(node -p "const [a,b,c]=require('../package.json').version.split('.').map(Number); a*10000+b*100+c")
+          ./gradlew assembleRelease -PappVersion="$v" -PappVersionCode="$code" --no-daemon
+          mkdir -p ../release-mobile
+          cp app/build/outputs/apk/release/app-release.apk ../release-mobile/Noctune-android.apk
+      - name: Check the APK
+        run: |
+          apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          "$apksigner" verify --verbose app/release-mobile/Noctune-android.apk | head -5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: noctune-Android
+          path: app/release-mobile/Noctune-android.apk
+          if-no-files-found: error
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build:mobile -w app
+      - name: Copy the web app into the iOS project
+        working-directory: app
+        run: npx cap sync ios
+      - name: Build the app (unsigned)
+        working-directory: app/ios/App
+        run: |
+          v=$(node -p "require('../../package.json').version")
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/dd" MARKETING_VERSION="$v" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      # An .ipa is a zip with the app inside a Payload folder. It is not signed: AltStore, Sideloadly or TrollStore sign it with the owner's Apple ID when installing.
+      - name: Package the IPA
+        run: |
+          mkdir -p app/release-mobile/Payload
+          cp -R "$RUNNER_TEMP/dd/Build/Products/Release-iphoneos/App.app" app/release-mobile/Payload/Noctune.app
+          (cd app/release-mobile && zip -qry Noctune-ios-unsigned.ipa Payload && rm -rf Payload)
+          unzip -l app/release-mobile/Noctune-ios-unsigned.ipa | grep -c "Noctune.app/Info.plist"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: noctune-iOS
+          path: app/release-mobile/Noctune-ios-unsigned.ipa
+          if-no-files-found: error
+
   # Publishes the installers as the latest GitHub Release, so the website's download
   # buttons (releases/latest/download/<name>) always fetch the newest build.
   release:
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    needs: build
+    # The phone apps ride along when they built; a phone-build hiccup (for example no free Mac runner) never blocks the desktop release.
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+    needs: [build, android, ios]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -109,6 +197,9 @@ jobs:
       - name: Version file for in-app update checks
         run: echo "{\"tag\":\"v${{ steps.version.outputs.v }}\",\"version\":\"${{ steps.version.outputs.v }}\"}" > installers/version.json
       - run: ls -la installers
+      - name: Check the desktop installers are all there
+        run: |
+          for f in Noctune-Setup.exe Noctune-Portable.exe Noctune-mac-arm64.dmg Noctune-mac-x64.dmg Noctune-linux.AppImage Noctune-linux.deb Noctune-linux.tar.gz; do test -f "installers/$f" || { echo "missing $f"; exit 1; }; done
       # third-party action pinned to an exact commit (v2)
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
         with:
@@ -116,7 +207,7 @@ jobs:
           name: Noctune ${{ steps.version.outputs.v }}
           target_commitish: ${{ github.sha }}
           make_latest: true
-          fail_on_unmatched_files: true
+          fail_on_unmatched_files: false
           files: |
             installers/Noctune-*.dmg
             installers/Noctune-*.zip
@@ -124,6 +215,8 @@ jobs:
             installers/Noctune-*.AppImage
             installers/Noctune-*.deb
             installers/Noctune-*.tar.gz
+            installers/Noctune-android.apk
+            installers/Noctune-ios-unsigned.ipa
             installers/*.blockmap
             installers/latest*.yml
             installers/version.json
@@ -134,6 +227,9 @@ jobs:
             - macOS (Intel): Noctune-mac-x64.dmg
             - Windows: Noctune-Setup.exe, or Noctune-Portable.exe with no install
             - Linux: Noctune-linux.AppImage, Noctune-linux.deb or Noctune-linux.tar.gz
+
+            - Android: Noctune-android.apk (allow installs from this source when Android asks)
+            - iPhone / iPad: Noctune-ios-unsigned.ipa. It is not signed, so install it with AltStore, Sideloadly or TrollStore, which sign it with your own Apple ID. Apple does not allow installing it directly.
 
             macOS builds are not notarized yet. The first time, macOS may say it can't verify Noctune: open System Settings → Privacy & Security and choose Open Anyway. If it says the app is "damaged", run `xattr -cr /Applications/Noctune.app` in Terminal once.
 

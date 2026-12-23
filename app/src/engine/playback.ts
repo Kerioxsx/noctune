@@ -597,6 +597,8 @@ class YouTubeBackend implements Backend {
   }
 
   private loadPage(t: LibraryTrack, autoplay: boolean, startAt: number) {
+    // YouTube's own page needs the desktop app's locked-down browser view; a phone has none
+    if (!window.noctune && import.meta.env.VITE_MOBILE === 'true') return Promise.reject(new Error('The owner only allows this video on YouTube itself.'));
     const v = document.createElement('webview') as Webview;
     v.setAttribute('partition', 'persist:youtube');
     v.setAttribute('webpreferences', 'contextIsolation=yes,sandbox=yes');

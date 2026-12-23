@@ -7,11 +7,13 @@ import { play } from './engine/sound';
 import { loadDiscovery, notePlayback, refreshFeed, checkReleases, playCount } from './engine/discover';
 import { installKeyboard, installGamepad } from './engine/input';
 import { controller } from './engine/playback';
+import { ready } from './mobile/hook';
 import { audio } from './engine/audio';
 import './styles/app.css';
 import './styles/settings.css';
 import './styles/karaoke.css';
 
+// On a phone the bridge is swapped for one that runs the library and lookups on the phone itself.
 installKeyboard();
 installGamepad();
 controller.installMediaSession();
@@ -26,7 +28,7 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
-boot().then(async () => {
+ready.then(() => boot()).then(async () => {
   await controller.restoreSession();
   await loadDiscovery();
   startDiscovery();

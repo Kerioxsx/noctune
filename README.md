@@ -94,6 +94,15 @@ Settings → Layout: **Move things** on the library screen or the player and dra
 
 Settings → Settings → Background: the halftone city or your own picture or animated GIF, with an optional print look. Interface ink switches between light and dark to stay readable on whatever is behind it. The VHS effect (scanlines and a rolling tracking band), grain, vignette and transition glitches can each be turned off; reduced motion follows the system setting.
 
+## Phone apps (Android and iPhone)
+
+The release page also has `Noctune-android.apk` and `Noctune-ios-unsigned.ipa`. They run the same Noctune screen in landscape with touch controls. Your own songs are picked from the phone, and lyrics, official videos, For you and YouTube playlist import work the same way. Connecting Spotify needs the desktop app.
+
+- **Android:** open the APK and allow installs from your browser or files app when Android asks. Updates install over the old version only when the build was signed with the same key (set the `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` repository secrets once to keep one key); otherwise uninstall first.
+- **iPhone / iPad:** the IPA is not signed, because signing needs a paid Apple developer account. Install it with AltStore, Sideloadly or TrollStore, which sign it with your own Apple ID (free accounts must refresh it every 7 days).
+
+Build them yourself with `npm run build:mobile -w app` and `npx cap sync android` or `npx cap sync ios` inside `app/` (the Capacitor command line needs Node 24), then open `app/android` in Android Studio or `app/ios/App` in Xcode.
+
 ## Antivirus warnings
 
 Noctune's Windows and macOS builds are not code-signed yet, and new unsigned apps are often held by antivirus "sandbox" or reputation checks (Avast, AVG, Windows SmartScreen). If Noctune hangs on launch or cannot be closed:
