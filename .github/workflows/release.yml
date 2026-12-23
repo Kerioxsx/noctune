@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          - os: macos-15
             target: --mac
           - os: windows-latest
             target: --win
@@ -144,7 +144,7 @@ jobs:
           if-no-files-found: error
 
   ios:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -175,6 +175,29 @@ jobs:
           name: noctune-iOS
           path: app/release-mobile/Noctune-ios-unsigned.ipa
           if-no-files-found: error
+
+  # The phone files go onto the current latest release as soon as they are built, so they never wait for a Mac desktop runner.
+  # (The Android file is attached even when the iPhone build could not get a Mac runner.)
+  phone-release:
+    if: ${{ !cancelled() && needs.android.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: [android, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: noctune-{Android,iOS}
+          path: phone
+          merge-multiple: true
+      - run: ls -la phone
+      - name: Attach to the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name)
+          echo "attaching to $tag"
+          gh release upload "$tag" phone/* --repo "${{ github.repository }}" --clobber
 
   # Publishes the installers as the latest GitHub Release, so the website's download
   # buttons (releases/latest/download/<name>) always fetch the newest build.
