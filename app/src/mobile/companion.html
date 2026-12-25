@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Noctune companion</title>
+<style>
+  :root { --bg: #0b0d09; --ink: #ece6d0; --dim: #8d8a76; --acc: #d4e05a; --line: #2a2c22; }
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; background: var(--bg); color: var(--ink); font: 500 2.4vmin/1.3 "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; overflow: hidden; user-select: none; }
+  body { display: flex; flex-direction: column; padding: 3vmin; gap: 2.4vmin; background-image: repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 1px, transparent 1px 3px); }
+  header { display: flex; gap: 3vmin; align-items: center; min-height: 0; }
+  #art { width: 22vmin; height: 22vmin; flex: none; border: 1px solid var(--line); background: #15170f center/cover no-repeat; }
+  #meta { min-width: 0; }
+  #title { font: 700 4.6vmin/1.1 "Barlow Condensed", "Arial Narrow", sans-serif; text-transform: uppercase; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #artist { color: var(--dim); margin-top: .6vmin; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #lyrics { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; text-align: center; gap: 1.6vmin; padding: 0 2vmin; }
+  #lyrics div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); opacity: .55; }
+  #lyrics .now { color: var(--ink); opacity: 1; font: 700 4.6vmin/1.2 "Barlow Condensed", "Arial Narrow", sans-serif; text-transform: uppercase; white-space: normal; }
+  .bar { display: flex; align-items: center; gap: 2vmin; color: var(--dim); }
+  #seek { flex: 1; height: 6vmin; display: flex; align-items: center; touch-action: none; }
+  #track { position: relative; width: 100%; height: 1vmin; background: var(--line); border-radius: 1vmin; }
+  #fill { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--acc); border-radius: 1vmin; }
+  #knob { position: absolute; top: 50%; left: 0; width: 3.4vmin; height: 3.4vmin; margin: -1.7vmin 0 0 -1.7vmin; border-radius: 50%; background: var(--ink); }
+  .ctl { display: flex; justify-content: center; gap: 3vmin; }
+  button { font: inherit; color: var(--ink); background: #15170f; border: 1px solid var(--line); border-radius: 1.4vmin; width: 15vmin; height: 12vmin; display: grid; place-items: center; }
+  button:active { transform: scale(.95); background: #1f2216; }
+  button svg { width: 5.6vmin; height: 5.6vmin; fill: currentColor; }
+  #play { width: 20vmin; border-color: var(--acc); color: var(--acc); }
+  #shuffle.on { color: var(--acc); border-color: var(--acc); }
+  #next-list { display: flex; flex-direction: column; gap: 1vmin; min-height: 0; max-height: 22vmin; overflow: hidden; }
+  #next-list h2 { font-size: 1.9vmin; font-weight: 500; color: var(--dim); letter-spacing: .18em; text-transform: uppercase; }
+  .nx { display: flex; justify-content: space-between; gap: 2vmin; padding: 1.2vmin 1.6vmin; border: 1px solid var(--line); border-radius: 1vmin; background: #11130c; text-align: left; width: 100%; height: auto; }
+  .nx span:last-child { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nx span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #idle { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--dim); background: var(--bg); }
+  #idle[hidden] { display: none; }
+  @media (prefers-reduced-motion: no-preference) { #fill { transition: width .35s linear; } }
+</style>
+</head>
+<body>
+<header>
+  <div id="art" role="img" aria-label="Cover art"></div>
+  <div id="meta"><div id="title">Noctune</div><div id="artist"></div></div>
+</header>
+<div id="lyrics" aria-live="polite"><div></div><div class="now"></div><div></div></div>
+<div class="bar"><span id="t0">0:00</span><div id="seek" role="slider" aria-label="Seek" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><div id="track"><div id="fill"></div><div id="knob"></div></div></div><span id="t1">0:00</span></div>
+<div class="ctl">
+  <button id="shuffle" aria-label="Shuffle"><svg viewBox="0 0 24 24"><path d="M16 3h5v5l-2-2-4 4-1.4-1.4 4-4zM3 7h4.2l9 10H21v2h-5.8l-9-10H3zm0 10h3.2l2-2.2 1.3 1.5L7.2 19H3zM16 21l2-2-4-4 1.4-1.4 4 4 2-2v5z"/></svg></button>
+  <button id="prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zm3 7 10-7v14z"/></svg></button>
+  <button id="play" aria-label="Play"><svg viewBox="0 0 24 24" id="play-ic"><path d="M8 5v14l11-7z"/></svg></button>
+  <button id="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM5 5l10 7L5 19z"/></svg></button>
+</div>
+<section id="next-list" aria-label="Up next"><h2>Up next</h2><div id="nx"></div></section>
+<div id="idle">Nothing playing.<br>Pick a song on the main screen.</div>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var host = window.NoctuneHost;
+  var send = function (cmd, value) { if (host) host.send(JSON.stringify(value === undefined ? { cmd: cmd } : { cmd: cmd, value: value })); };
+  var PLAY = 'M8 5v14l11-7z', PAUSE = 'M7 5h4v14H7zm6 0h4v14h-4z';
+  var dur = 0, dragging = false;
+  var fmt = function (s) { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); };
+  // cover art: a bundled file next to this page or an inline image, nothing else
+  var safeArt = function (a) { return typeof a === 'string' && (/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+\/=]+$/.test(a) || /^[\w][\w\-\.\/ ]*$/.test(a) && a.indexOf('..') < 0) ? a : ''; };
+  function bar(t) {
+    var p = dur > 0 ? Math.min(1, Math.max(0, t / dur)) : 0;
+    $('fill').style.width = p * 100 + '%'; $('knob').style.left = p * 100 + '%';
+    $('t0').textContent = fmt(t); $('t1').textContent = fmt(dur);
+    $('seek').setAttribute('aria-valuemax', String(Math.floor(dur))); $('seek').setAttribute('aria-valuenow', String(Math.floor(t)));
+  }
+  window.noctuneState = function (raw) {
+    var s; try { s = JSON.parse(raw); } catch (e) { return; }
+    $('idle').hidden = !!s.title;
+    $('title').textContent = s.title || 'Noctune'; $('artist').textContent = s.artist || '';
+    var a = safeArt(s.art); $('art').style.backgroundImage = a ? 'url("' + a.replace(/"/g, '%22') + '")' : 'none';
+    var L = $('lyrics').children, ln = s.lines || [];
+    L[0].textContent = ln[0] || ''; L[1].textContent = ln[1] || ''; L[2].textContent = ln[2] || '';
+    dur = +s.duration || 0; if (!dragging) bar(+s.time || 0);
+    $('play-ic').firstElementChild.setAttribute('d', s.playing ? PAUSE : PLAY);
+    $('play').setAttribute('aria-label', s.playing ? 'Pause' : 'Play');
+    $('shuffle').className = s.shuffle && s.shuffle !== 'off' ? 'on' : '';
+    var box = $('nx'); box.textContent = '';
+    (s.next || []).slice(0, 3).forEach(function (n) {
+      var b = document.createElement('button'); b.className = 'nx'; b.type = 'button';
+      var x = document.createElement('span'); x.textContent = n.title;
+      var y = document.createElement('span'); y.textContent = n.artist;
+      b.appendChild(x); b.appendChild(y);
+      b.onclick = function () { send('jump', n.i); };
+      box.appendChild(b);
+    });
+    $('next-list').hidden = !(s.next && s.next.length);
+  };
+  $('play').onclick = function () { send('toggle'); };
+  $('next').onclick = function () { send('next'); };
+  $('prev').onclick = function () { send('prev'); };
+  $('shuffle').onclick = function () { send('shuffle'); };
+  var seek = $('seek');
+  function at(e) { var r = $('track').getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * dur; }
+  seek.addEventListener('pointerdown', function (e) { if (!dur) return; dragging = true; seek.setPointerCapture(e.pointerId); bar(at(e)); });
+  seek.addEventListener('pointermove', function (e) { if (dragging) bar(at(e)); });
+  seek.addEventListener('pointerup', function (e) { if (!dragging) return; dragging = false; send('seek', at(e)); });
+  seek.addEventListener('pointercancel', function () { dragging = false; });
+})();
+</script>
+</body>
+</html>

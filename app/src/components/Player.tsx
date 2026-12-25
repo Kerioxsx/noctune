@@ -5,6 +5,7 @@ import { controller, onlineLyrics, videoLead } from '../engine/playback';
 import { audio } from '../engine/audio';
 import { bridge } from '../lib/bridge';
 import { parseLrc, activeLine, type Lyrics } from '../lib/lrc';
+import { setLyricsFeed } from '../engine/lyricsFeed';
 import type { LibraryTrack } from '../lib/types';
 import * as I from './Icons';
 
@@ -430,6 +431,7 @@ export function Player({ visible, onBack, onQueue, onMenu, fullscreen }: { visib
   const updateSettings = useStore((s) => s.updateSettings);
   const clock = usePlaybackClock(visible);
   const { lyrics, state } = useLyrics(track);
+  useEffect(() => setLyricsFeed(track?.id ?? '', lyrics), [track?.id, lyrics]);
   const mediaHost = useRef<HTMLDivElement>(null);
   const ytHost = useRef<HTMLDivElement>(null);
   const [idle, setIdle] = useState(false);

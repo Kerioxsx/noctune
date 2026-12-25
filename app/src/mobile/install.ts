@@ -5,6 +5,7 @@ import { bridge } from '../lib/bridge';
 import { nativeLookups } from './lookups';
 import { nativeLibrary, clearLocalFiles } from './library';
 import { mobileVersion } from './version';
+import { startSecondScreen } from './secondScreen';
 
 /** Turn the browser bridge into the phone bridge: own library, and lookups that run on the phone. */
 export async function installMobile() {
@@ -26,4 +27,6 @@ export async function installMobile() {
   };
   document.documentElement.classList.add('mobile');
   if (Capacitor.isNativePlatform()) await StatusBar.hide().catch(() => undefined);
+  // two-screen handhelds get a companion page on the second screen
+  if (Capacitor.getPlatform() === 'android') void startSecondScreen();
 }

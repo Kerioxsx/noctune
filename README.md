@@ -101,6 +101,8 @@ The release page also has `Noctune-android.apk` and `Noctune-ios-unsigned.ipa`. 
 - **Android:** open the APK and allow installs from your browser or files app when Android asks. Updates install over the old version only when the build was signed with the same key (set the `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` repository secrets once to keep one key); otherwise uninstall first.
 - **iPhone / iPad:** the IPA is not signed, because signing needs a paid Apple developer account. Install it with AltStore, Sideloadly or TrollStore, which sign it with your own Apple ID (free accounts must refresh it every 7 days).
 
+- **Dual-screen handhelds (AYN Thor and similar):** the Android app uses the second screen. In Settings, Screens, pick *Both* (player on the main screen, controls, lyrics and up next on the other), *Top only*, or *Bottom only* (the whole app moves to the lower screen and restarts there). The app treats the built-in main screen as the top one.
+
 Build them yourself with `npm run build:mobile -w app` and `npx cap sync android` or `npx cap sync ios` inside `app/` (the Capacitor command line needs Node 24), then open `app/android` in Android Studio or `app/ios/App` in Xcode.
 
 ## Antivirus warnings
