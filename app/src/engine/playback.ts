@@ -1176,6 +1176,11 @@ class Controller {
     const i = s.index - 1 < 0 ? (s.repeat === 'all' ? s.queue.length - 1 : 0) : s.index - 1;
     void this.loadIndex(i, true);
   }
+  /** Play the song at this place in the queue (used by the dual-screen companion's Up next list). */
+  jump(index: number) {
+    const s = useStore.getState();
+    if (index >= 0 && index < s.queue.length) void this.loadIndex(index, true);
+  }
   handleEnded() {
     const s = useStore.getState();
     if (s.repeat === 'one') {

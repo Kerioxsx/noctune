@@ -202,6 +202,7 @@ function GeneralTab() {
       </Group>
       <Group title="About">
         <AboutRow />
+        {bridge.screens && <ScreensRow />}
         <BugRow />
         <SupportRow />
         <div className="row"><div className="row-l"><span>Troubleshooting</span><small>No sound: check the system output device and that the volume slider is above 0. Video will not play: the format may be unsupported on this OS; MP4 (H.264/AAC) works everywhere.</small></div></div>
@@ -216,6 +217,21 @@ function SupportRow() {
       <div className="row-l"><span>Buy me a coffee</span><small>Noctune is free and made by one person. If you enjoy it, a coffee helps keep it going (Cash App).</small></div>
       <div className="row-r"><button className="btn" onClick={() => void bridge.openExternal(TIP_URL)}>☕ Buy me a coffee</button></div>
     </div>
+  );
+}
+
+/** Two-screen handhelds only (the phone build adds bridge.screens when it finds a second display). */
+function ScreensRow() {
+  const screens = bridge.screens!;
+  const [mode, setMode] = useState(screens.mode());
+  return (
+    <Choice
+      label="Screens"
+      hint="Both: the player on the main screen, controls and lyrics on the other. Top only: just the main screen. Bottom only: the whole app moves to the lower screen and restarts there."
+      value={mode}
+      options={[{ v: 'both', l: 'Both' }, { v: 'top', l: 'Top only' }, { v: 'bottom', l: 'Bottom only' }]}
+      onChange={(m) => { setMode(m); void screens.setMode(m); }}
+    />
   );
 }
 

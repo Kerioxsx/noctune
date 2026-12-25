@@ -124,8 +124,12 @@ export type UpdateState =
   | { status: 'ready'; version: string; manual: boolean; file?: string }
   | { status: 'error'; message: string };
 
+export type ScreenMode = 'both' | 'top' | 'bottom';
+
 export interface BridgeAPI {
   platform: string;
+  /** Two-screen handhelds only: where Noctune shows. Set by the phone build when it finds a second display. */
+  screens?: { mode(): ScreenMode; setMode(m: ScreenMode): Promise<void> };
   version: string;
   library: {
     get(): Promise<LibraryIndex>;
