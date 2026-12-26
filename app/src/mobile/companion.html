@@ -33,6 +33,7 @@
   .nx { display: flex; justify-content: space-between; gap: 2vmin; padding: 1.2vmin 1.6vmin; border: 1px solid var(--line); border-radius: 1vmin; background: #11130c; text-align: left; width: 100%; height: auto; }
   .nx span:last-child { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .nx span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #swap { position: absolute; top: 2vmin; right: 2vmin; width: auto; height: auto; padding: 1.2vmin 2vmin; font-size: 2vmin; color: var(--dim); }
   #idle { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--dim); background: var(--bg); }
   #idle[hidden] { display: none; }
   @media (prefers-reduced-motion: no-preference) { #fill { transition: width .35s linear; } }
@@ -53,6 +54,7 @@
 </div>
 <section id="next-list" aria-label="Up next"><h2>Up next</h2><div id="nx"></div></section>
 <div id="idle">Nothing playing.<br>Pick a song on the main screen.</div>
+<button id="swap" aria-label="Swap screens: move Noctune to this screen">⇄ Swap screens</button>
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -95,6 +97,7 @@
   $('next').onclick = function () { send('next'); };
   $('prev').onclick = function () { send('prev'); };
   $('shuffle').onclick = function () { send('shuffle'); };
+  $('swap').onclick = function () { send('swap'); };
   var seek = $('seek');
   function at(e) { var r = $('track').getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * dur; }
   seek.addEventListener('pointerdown', function (e) { if (!dur) return; dragging = true; seek.setPointerCapture(e.pointerId); bar(at(e)); });

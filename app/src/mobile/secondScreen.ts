@@ -6,11 +6,11 @@ import { controller } from '../engine/playback';
 import { getLyricsFeed } from '../engine/lyricsFeed';
 import { activeLine } from '../lib/lrc';
 import { bridge } from '../lib/bridge';
-import type { ScreenMode } from '../lib/types';
+import type { ScreenSettings } from '../lib/types';
 
 interface SecondScreenPlugin {
   start(): Promise<{ available: boolean; onSecond: boolean }>;
-  setMode(o: { mode: ScreenMode }): Promise<{ onSecond: boolean }>;
+  setMode(o: { main: 'top' | 'bottom'; companion: boolean; user: boolean }): Promise<{ onSecond: boolean }>;
   stop(): Promise<void>;
   push(o: { state: string }): Promise<void>;
   addListener(event: 'command', cb: (c: { cmd: string; value?: number }) => void): Promise<{ remove(): Promise<void> }>;
@@ -56,7 +56,7 @@ function snapshot() {
 export async function startSecondScreen() {
   let available = false;
   let last = '';
-  let mode: ScreenMode = 'both';
+  let cur: ScreenSettings = { main: 'top', companion: true };
   try {
     await SecondScreen.addListener('command', (c) => {
       switch (c.cmd) {
@@ -64,6 +64,7 @@ export async function startSecondScreen() {
         case 'next': controller.next(true); break;
         case 'prev': controller.prev(); break;
         case 'shuffle': controller.cycleShuffle(); break;
+        case 'swap': void bridge.screens?.set({ ...cur, main: cur.main === 'top' ? 'bottom' : 'top' }); break;
         case 'seek': if (typeof c.value === 'number' && isFinite(c.value)) controller.seek(c.value); break;
         case 'jump': if (typeof c.value === 'number' && isFinite(c.value)) controller.jump(Math.round(c.value)); break;
       }
@@ -74,23 +75,25 @@ export async function startSecondScreen() {
     });
     const info = await SecondScreen.start();
     if (!info.available && !info.onSecond) return; // one screen only: nothing to do
-    const saved = await bridge.store.get<ScreenMode>('screens', 'both');
-    mode = saved === 'top' || saved === 'bottom' ? saved : 'both';
+    // older versions saved one word: both, top or bottom
+    const old = await bridge.store.get<string>('screens', '');
+    const saved = await bridge.store.get<ScreenSettings | null>('screens2', null);
+    cur = saved ?? { main: old === 'bottom' ? 'bottom' : 'top', companion: old !== 'top' && old !== 'bottom' };
     bridge.screens = {
-      mode: () => mode,
-      setMode: async (m) => {
-        mode = m;
+      get: () => cur,
+      set: async (v) => {
+        cur = v;
         last = '';
-        await bridge.store.set('screens', m);
-        await SecondScreen.setMode({ mode: m });
+        await bridge.store.set('screens2', v);
+        await SecondScreen.setMode({ ...v, user: true });
       },
     };
-    await SecondScreen.setMode({ mode });
+    await SecondScreen.setMode({ ...cur, user: false });
   } catch {
     return; // not an Android build with the plugin (for example a browser): nothing to do
   }
   window.setInterval(() => {
-    if (!available || mode !== 'both' || document.hidden) return;
+    if (!available || !cur.companion || document.hidden) return;
     const state = JSON.stringify(snapshot());
     if (state === last) return;
     last = state;

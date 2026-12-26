@@ -5,6 +5,12 @@
  * music element → preamp → 10 peaking bands → analyser → music gain → master
  * ui oscillators → ui gain → master
  */
+/**
+ * Phones play the song straight from its media element. Routing it through Web Audio (for the equalizer) can leave
+ * Android's WebView silent while the song's clock and lyrics keep running, and a phone has no use for it.
+ */
+const DIRECT = import.meta.env.VITE_MOBILE === 'true';
+
 export const EQ_BANDS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000] as const;
 
 class AudioGraph {
@@ -56,6 +62,7 @@ class AudioGraph {
 
   /** Route a media element through the EQ. Returns false if it cannot be processed (e.g. cross-origin without CORS). */
   attach(el: HTMLMediaElement): boolean {
+    if (DIRECT) return false;
     const ctx = this.ensure();
     if (this.sources.has(el)) return true;
     try {

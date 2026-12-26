@@ -223,15 +223,28 @@ function SupportRow() {
 /** Two-screen handhelds only (the phone build adds bridge.screens when it finds a second display). */
 function ScreensRow() {
   const screens = bridge.screens!;
-  const [mode, setMode] = useState(screens.mode());
+  const [v, setV] = useState(screens.get());
+  const change = (n: typeof v) => {
+    setV(n);
+    void screens.set(n);
+  };
   return (
-    <Choice
-      label="Screens"
-      hint="Both: the player on the main screen, controls and lyrics on the other. Top only: just the main screen. Bottom only: the whole app moves to the lower screen and restarts there."
-      value={mode}
-      options={[{ v: 'both', l: 'Both' }, { v: 'top', l: 'Top only' }, { v: 'bottom', l: 'Bottom only' }]}
-      onChange={(m) => { setMode(m); void screens.setMode(m); }}
-    />
+    <>
+      <Choice
+        label="Main screen"
+        hint="Where Noctune shows: the library, the player and the video. Changing it restarts the app on the other screen. The built-in main display counts as the top one."
+        value={v.main}
+        options={[{ v: 'top', l: 'Top' }, { v: 'bottom', l: 'Bottom' }]}
+        onChange={(main) => change({ ...v, main })}
+      />
+      <Choice
+        label="Second screen"
+        hint="Controls, lyrics and up next on the screen that is not the main one. It has a swap button."
+        value={v.companion ? 'on' : 'off'}
+        options={[{ v: 'on', l: 'Controls and lyrics' }, { v: 'off', l: 'Off' }]}
+        onChange={(c) => change({ ...v, companion: c === 'on' })}
+      />
+    </>
   );
 }
 
