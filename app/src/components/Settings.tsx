@@ -6,7 +6,7 @@ import { play } from '../engine/sound';
 import { importYouTubePlaylist } from '../engine/youtubeImport';
 import { TIP_URL } from './Notifier';
 import { audio, EQ_BANDS, EQ_PRESETS } from '../engine/audio';
-import { bridge, isDesktop } from '../lib/bridge';
+import { bridge, isDesktop, canNative } from '../lib/bridge';
 import type { ProviderStatus, ScanReport } from '../lib/types';
 import { chooseBackground } from '../lib/background';
 import { useUpdateState, updateCopy } from './UpdateNotice';
@@ -170,7 +170,7 @@ function GeneralTab() {
             <span>Music folders</span>
             <small>{folders.length ? `${folders.length} folder${folders.length > 1 ? 's' : ''} · manage in Connections` : 'None yet · add in Connections'}</small>
           </div>
-          <button className="btn" disabled={!isDesktop || scan.running} onClick={async () => {
+          <button className="btn" disabled={!canNative || scan.running} onClick={async () => {
             useStore.setState({ scan: { running: true, done: 0, total: 0 } });
             try {
               const r = await bridge.library.rescan();
@@ -415,8 +415,9 @@ function YouTubeRow() {
   const [on, setOn] = useState(false);
   const [link, setLink] = useState('');
   const [importing, setImporting] = useState(false);
+  const phone = !isDesktop && canNative;
   useEffect(() => {
-    if (isDesktop) void bridge.youtube.status().then(setOn).catch(() => setOn(false));
+    if (canNative) void bridge.youtube.status().then(setOn).catch(() => setOn(false));
   }, []);
   return (
     <section className="provider">
@@ -437,10 +438,10 @@ function YouTubeRow() {
           .catch((err) => notify((err as Error).message, 'error'))
           .finally(() => setImporting(false));
       }}>
-        <div className="row-l"><span>Import a YouTube playlist</span><small>Paste the link of a Public or Unlisted playlist. It becomes a Noctune playlist; importing it again brings in new songs.</small></div>
+        <div className="row-l"><span>{phone ? 'Import a playlist' : 'Import a YouTube playlist'}</span><small>{phone ? 'Paste the link of a public YouTube playlist, or of a public Apple Music playlist (Share, Copy Link). Apple Music songs play as their official videos. It becomes a Noctune playlist; importing it again brings in new songs.' : 'Paste the link of a Public or Unlisted playlist. It becomes a Noctune playlist; importing it again brings in new songs.'}</small></div>
         <div className="row-r">
-          <input type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://youtube.com/playlist?list=…" aria-label="YouTube playlist link" spellCheck={false} autoComplete="off" />
-          <button className="btn primary" type="submit" disabled={!link.trim() || importing || !isDesktop}>{importing ? 'Importing…' : 'Import'}</button>
+          <input type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder={phone ? 'YouTube or Apple Music playlist link' : 'https://youtube.com/playlist?list=…'} aria-label="Playlist link" spellCheck={false} autoComplete="off" />
+          <button className="btn primary" type="submit" disabled={!link.trim() || importing || !canNative}>{importing ? 'Importing…' : 'Import'}</button>
         </div>
       </form>
       {on && (
@@ -459,7 +460,7 @@ function ConnectionsTab() {
   const scan = useStore((s) => s.scan);
   const notify = useStore((s) => s.notify);
   useEffect(() => {
-    if (!isDesktop) return;
+    if (!canNative) return;
     return bridge.library.onProgress((done, total) => useStore.setState({ scan: { running: true, done, total } }));
   }, []);
   const add = async (kind: 'folder' | 'files') => {
@@ -484,7 +485,7 @@ function ConnectionsTab() {
           <span className={`pill${folders.length + files.length ? ' on' : ''}`}>{scan.running ? `Scanning ${scan.done}/${scan.total || '…'}` : `${folders.length} folder${folders.length === 1 ? '' : 's'} · ${files.length} file${files.length === 1 ? '' : 's'}`}</span>
         </header>
         <p className="note">MP3, FLAC, WAV, AAC/M4A, OGG/Opus audio and MP4/WebM video. A video with the same name as a song becomes its music video; a .lrc file with the same name becomes its timed lyrics. Your files are only read, never changed.</p>
-        {!isDesktop && <p className="note warn">Adding local files needs the desktop app.</p>}
+        {!canNative && <p className="note warn">Adding local files needs the desktop app or the phone app.</p>}
         <ul className="folders">
           {[...folders, ...files].map((f) => (
             <li key={f}>
@@ -497,8 +498,8 @@ function ConnectionsTab() {
           ))}
         </ul>
         <div className="row end">
-          <button className="btn" disabled={!isDesktop || scan.running} onClick={() => add('files')}>Add files…</button>
-          <button className="btn primary" disabled={!isDesktop || scan.running} onClick={() => add('folder')}>Add folder…</button>
+          <button className="btn" disabled={!canNative || scan.running} onClick={() => add('files')}>Add files…</button>
+          <button className="btn primary" disabled={!canNative || scan.running} onClick={() => add('folder')}>Add folder…</button>
         </div>
       </section>
       {providers.map((p) => <ProviderCard key={p.id} p={p} />)}

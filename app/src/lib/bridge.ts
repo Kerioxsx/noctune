@@ -145,3 +145,8 @@ function browserBridge(): BridgeAPI {
 
 export const bridge: BridgeAPI = window.noctune ?? browserBridge();
 export const isDesktop = !!window.noctune;
+/** True where Noctune can read songs, sign in to services and import playlists: the desktop app and the phone apps. */
+export let canNative = isDesktop;
+export const enableNative = () => {
+  canNative = true;
+};
