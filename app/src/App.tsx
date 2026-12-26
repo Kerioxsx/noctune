@@ -20,7 +20,7 @@ import { UpdateNotice } from './components/UpdateNotice';
 import { Notifier } from './components/Notifier';
 import { LayoutEditor, LayoutStyle } from './components/LayoutEditor';
 import { refreshFeed } from './engine/discover';
-import { isDesktop } from './lib/bridge';
+import { canNative } from './lib/bridge';
 import { Cross, Circle, Triangle, Square, Shuffle, Sparkle } from './components/Icons';
 
 const STAGE_W = 1280;
@@ -53,7 +53,7 @@ export function App() {
   const [welcome, setWelcome] = useState(false);
   // first launch of the desktop app: explain how to get your own music in
   useEffect(() => {
-    if (s.ready && isDesktop && !s.settings.onboarded) setWelcome(true);
+    if (s.ready && canNative && !s.settings.onboarded) setWelcome(true);
   }, [s.ready]);
   const closeWelcome = () => {
     setWelcome(false);

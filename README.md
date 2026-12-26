@@ -96,11 +96,14 @@ Settings → Settings → Background: the halftone city or your own picture or a
 
 ## Phone apps (Android and iPhone)
 
-The release page also has `Noctune-android.apk` and `Noctune-ios-unsigned.ipa`. They run the same Noctune screen in landscape with touch controls. Your own songs are picked from the phone, and lyrics, official videos, For you and YouTube playlist import work the same way. Connecting Spotify needs the desktop app.
+The release page also has `Noctune-android.apk` and `Noctune-ios-unsigned.ipa`. They run the same Noctune screen in landscape with touch controls. Your own songs are picked from the phone, and lyrics, official videos, For you and YouTube playlist import work the same way. Spotify works through the Spotify app on the phone (see below).
 
 - **Android:** open the APK and allow installs from your browser or files app when Android asks. Updates install over the old version only when the build was signed with the same key (set the `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` repository secrets once to keep one key); otherwise uninstall first.
 - **iPhone / iPad:** the IPA is not signed, because signing needs a paid Apple developer account. Install it with AltStore, Sideloadly or TrollStore, which sign it with your own Apple ID (free accounts must refresh it every 7 days).
 
+- **Spotify (Android):** in Settings, Connections, create a free app at developer.spotify.com, add the redirect URI `app.noctune.player://callback`, paste its Client ID and connect. Your saved albums, playlists and Liked Songs appear in Noctune and play through the Spotify app on the phone, which Noctune opens for you. Spotify only allows this for Premium accounts. The sign-in tokens are kept in the app's private storage and removed by Settings, Delete all data.
+- **Apple Music:** Apple does not let apps play its songs without a paid developer account, so Noctune imports a public playlist from its share link instead (Settings, Connections, Import a playlist) and plays each song as its official video.
+- **YouTube:** official videos play in YouTube's own player, and public or unlisted playlists import from their link.
 - **Dual-screen handhelds (AYN Thor and similar):** the Android app uses the second screen. In Settings, Screens, pick *Both* (player on the main screen, controls, lyrics and up next on the other), *Top only*, or *Bottom only* (the whole app moves to the lower screen and restarts there). The app treats the built-in main screen as the top one.
 
 Build them yourself with `npm run build:mobile -w app` and `npx cap sync android` or `npx cap sync ios` inside `app/` (the Capacitor command line needs Node 24), then open `app/android` in Android Studio or `app/ios/App` in Xcode.
