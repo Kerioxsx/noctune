@@ -33,7 +33,7 @@ import java.util.Set;
 public class SecondScreenPlugin extends Plugin {
 
     private static final String PAGE = "https://appassets.androidplatform.net/assets/public/companion.html";
-    private static final Set<String> COMMANDS = new HashSet<>(Arrays.asList("toggle", "next", "prev", "seek", "jump", "shuffle"));
+    private static final Set<String> COMMANDS = new HashSet<>(Arrays.asList("toggle", "next", "prev", "seek", "jump", "shuffle", "swap"));
 
     private DisplayManager displays;
     private Presentation presentation;
@@ -113,14 +113,16 @@ public class SecondScreenPlugin extends Plugin {
      */
     @PluginMethod
     public void setMode(PluginCall call) {
-        String mode = call.getString("mode", "both");
-        wanted = "both".equals(mode);
+        boolean bottom = "bottom".equals(call.getString("main", "top"));
+        wanted = !Boolean.FALSE.equals(call.getBoolean("companion", true));
+        boolean user = Boolean.TRUE.equals(call.getBoolean("user", false));
         boolean onSecond = myDisplayId() != Display.DEFAULT_DISPLAY;
-        boolean moved = getActivity().getIntent().getBooleanExtra("noctune.moved", false);
+        // a copy that was just moved never moves again by itself (that would loop); the user's own choice always may
+        boolean guard = getActivity().getIntent().getBooleanExtra("noctune.moved", false) && !user;
         Display other = findSecondDisplay();
-        if ("bottom".equals(mode) && !onSecond && other != null && !moved) {
+        if (bottom && !onSecond && other != null && !guard) {
             relaunchOn(other.getDisplayId());
-        } else if (!"bottom".equals(mode) && onSecond && !moved) {
+        } else if (!bottom && onSecond && !guard) {
             relaunchOn(Display.DEFAULT_DISPLAY);
         } else {
             refresh();

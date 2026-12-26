@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore, applyLibrary } from '../store';
 import { useActions } from '../engine/input';
 import { play } from '../engine/sound';
-import { bridge } from '../lib/bridge';
+import { bridge, isDesktop } from '../lib/bridge';
 
 /**
  * First-run welcome: explains that the stack fills with the user's own music once
@@ -75,7 +75,7 @@ export function Welcome({ onClose, onConnect }: { onClose: () => void; onConnect
         <div className="welcome-actions">
           <button className="btn primary" disabled={!!busy} onClick={() => void add('files')}>{busy === 'files' ? 'Reading files…' : 'Add music files…'}</button>
           <button className="btn" disabled={!!busy} onClick={() => void add('folder')}>{busy === 'folder' ? 'Reading folder…' : 'Add a music folder…'}</button>
-          <button className="btn" disabled={!!busy} onClick={() => { play('confirm'); onConnect(); }}>Connect Spotify or SoundCloud</button>
+          <button className="btn" disabled={!!busy} onClick={() => { play('confirm'); onConnect(); }}>{isDesktop ? 'Connect Spotify or SoundCloud' : 'Connect Spotify'}</button>
         </div>
         <button className="welcome-skip" disabled={!!busy} onClick={() => { play('back'); onClose(); }}>{detected?.added ? 'Start listening' : 'Explore the demo albums first'}</button>
         <p className="welcome-note">You can do this any time: press □ (O) on the stack and choose “Add your music…”, or open Settings → Connections.</p>

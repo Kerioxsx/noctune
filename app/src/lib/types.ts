@@ -124,12 +124,17 @@ export type UpdateState =
   | { status: 'ready'; version: string; manual: boolean; file?: string }
   | { status: 'error'; message: string };
 
-export type ScreenMode = 'both' | 'top' | 'bottom';
+export interface ScreenSettings {
+  /** which screen the app (library, player, video) is on; the built-in main display counts as the top one */
+  main: 'top' | 'bottom';
+  /** show the controls-and-lyrics page on the other screen */
+  companion: boolean;
+}
 
 export interface BridgeAPI {
   platform: string;
   /** Two-screen handhelds only: where Noctune shows. Set by the phone build when it finds a second display. */
-  screens?: { mode(): ScreenMode; setMode(m: ScreenMode): Promise<void> };
+  screens?: { get(): ScreenSettings; set(v: ScreenSettings): Promise<void> };
   version: string;
   library: {
     get(): Promise<LibraryIndex>;
