@@ -26,20 +26,29 @@ import { Cross, Circle, Triangle, Square, Shuffle, Sparkle } from './components/
 const STAGE_W = 1280;
 const STAGE_H = 720;
 
-/** Scale the fixed 16:9 stage to the window, letterboxing instead of stretching. */
+/**
+ * Scale the stage to the window. The interface is laid out on a 1280 wide canvas that is 16:9 on a normal screen.
+ * On a taller screen (a handheld's lower display, a tablet held upright) the canvas grows taller instead of
+ * leaving bars: the artwork and the player fill it and the menus stay centred.
+ */
 function useStageScale() {
-  const [scale, setScale] = useState(1);
+  const [fitted, setFitted] = useState({ scale: 1, h: STAGE_H });
   useLayoutEffect(() => {
-    const fit = () => setScale(Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H));
+    const fit = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const stageH = Math.min(1280, Math.max(STAGE_H, Math.round((STAGE_W * h) / w)));
+      setFitted({ scale: Math.min(w / STAGE_W, h / stageH), h: stageH });
+    };
     fit();
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
   }, []);
-  return scale;
+  return fitted;
 }
 
 export function App() {
-  const scale = useStageScale();
+  const { scale, h: stageH } = useStageScale();
   const reduced = useReducedMotion();
   const s = useStore();
   const { screen, shelf, sel, settings } = s;
@@ -433,11 +442,12 @@ export function App() {
         data-tone-hud={tones.hud}
         data-tone-prompt={screen === 'launch' ? 'dark' : tones.prompt}
         data-tone-mini={tones.mini}
-        style={{ transform: `translate(-50%, -50%) scale(${scale})`, ['--scan' as string]: fxOn && settings.effects.vhs ? settings.effects.scanlineStrength : 0, ['--anim' as string]: anim, ['--fx' as string]: fxOn ? settings.effects.intensity : 0, ['--text-scale' as string]: settings.textScale }}
+        style={{ height: stageH, transform: `translate(-50%, -50%) scale(${scale})`, ['--ui-shift' as string]: `${(stageH - STAGE_H) / 2}px`, ['--scan' as string]: fxOn && settings.effects.vhs ? settings.effects.scanlineStrength : 0, ['--anim' as string]: anim, ['--fx' as string]: fxOn ? settings.effects.intensity : 0, ['--text-scale' as string]: settings.textScale }}
       >
         <LayoutStyle />
         <div className="stage-content">
           <Background night={screen === 'launch'} dim={settingsOpen} halftoneOn={settings.effects.halftone} bg={settings.background} onTones={setTones} />
+          <div className="ui-frame">
           {screen === 'loading' && (
             <div className="loading" role="status">
               <span className="label ui-text">Loading…</span>
@@ -548,6 +558,7 @@ export function App() {
           {s.editing && <PlaylistEditor id={s.editing} onClose={() => useStore.setState({ editing: null })} />}
           {menu && <Menu items={menu.items} x={menu.x} y={menu.y} onClose={() => setMenu(null)} />}
           {s.toast && <div className={`toast ${s.toast.tone}`} role="status">{s.toast.text}</div>}
+          </div>
         </div>
         <LayoutEditor scale={scale} />
         <Effects fx={settings.effects} reduced={reduced} />

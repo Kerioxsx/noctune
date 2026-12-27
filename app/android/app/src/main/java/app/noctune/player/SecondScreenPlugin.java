@@ -6,6 +6,8 @@ import android.content.Intent;
 import android.content.Context;
 import android.hardware.display.DisplayManager;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Display;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
@@ -118,7 +120,10 @@ public class SecondScreenPlugin extends Plugin {
         boolean user = Boolean.TRUE.equals(call.getBoolean("user", false));
         boolean onSecond = myDisplayId() != Display.DEFAULT_DISPLAY;
         // a copy that was just moved never moves again by itself (that would loop); the user's own choice always may
-        boolean guard = getActivity().getIntent().getBooleanExtra("noctune.moved", false) && !user;
+        android.content.SharedPreferences prefs = getActivity().getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE);
+        boolean unfinished = prefs.getBoolean(MainActivity.PENDING_MOVE, false) && !user;
+        if (unfinished) prefs.edit().putBoolean(MainActivity.PENDING_MOVE, false).apply(); // forgive it once, never loop
+        boolean guard = (getActivity().getIntent().getBooleanExtra("noctune.moved", false) || unfinished) && !user;
         Display other = findSecondDisplay();
         if (bottom && !onSecond && other != null && !guard) {
             relaunchOn(other.getDisplayId());
@@ -130,10 +135,16 @@ public class SecondScreenPlugin extends Plugin {
         call.resolve(new JSObject().put("onSecond", onSecond));
     }
 
-    /** Starts a fresh copy of the app on another display and closes this one. The copy is marked so it never moves again. */
+    /**
+     * Starts a fresh copy of the app on another display. This copy keeps running until the new one is confirmed up
+     * (a move Android refuses or a copy that fails to start must never leave the user with no app), and the attempt
+     * is written down first, so a move that went wrong is not tried again by itself on the next launch.
+     */
     private void relaunchOn(int displayId) {
         getActivity().runOnUiThread(() -> {
-            hide();
+            final android.content.SharedPreferences prefs = getActivity().getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE);
+            prefs.edit().putBoolean(MainActivity.PENDING_MOVE, true).apply();
+            MainActivity.movedCopyAlive = false;
             Intent i = new Intent(getActivity(), MainActivity.class);
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
             i.putExtra("noctune.moved", true);
@@ -141,10 +152,28 @@ public class SecondScreenPlugin extends Plugin {
             o.setLaunchDisplayId(displayId);
             try {
                 getActivity().startActivity(i, o.toBundle());
-                getActivity().finishAndRemoveTask();
             } catch (Exception e) {
-                refresh();
+                prefs.edit().putBoolean(MainActivity.PENDING_MOVE, false).apply();
+                notifyListeners("moveFailed", new JSObject());
+                return;
             }
+            final Handler h = new Handler(Looper.getMainLooper());
+            final long until = System.currentTimeMillis() + 8000;
+            h.post(new Runnable() {
+                @Override public void run() {
+                    if (MainActivity.movedCopyAlive) {
+                        hide();
+                        getActivity().finishAndRemoveTask();
+                    } else if (System.currentTimeMillis() < until) {
+                        h.postDelayed(this, 250);
+                    } else {
+                        // the other screen did not take the app: stay right here
+                        prefs.edit().putBoolean(MainActivity.PENDING_MOVE, false).apply();
+                        notifyListeners("moveFailed", new JSObject());
+                        refresh();
+                    }
+                }
+            });
         });
     }
 
