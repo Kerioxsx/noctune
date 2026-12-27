@@ -15,6 +15,7 @@ interface SecondScreenPlugin {
   push(o: { state: string }): Promise<void>;
   addListener(event: 'command', cb: (c: { cmd: string; value?: number }) => void): Promise<{ remove(): Promise<void> }>;
   addListener(event: 'screen', cb: (c: { available: boolean }) => void): Promise<{ remove(): Promise<void> }>;
+  addListener(event: 'moveFailed', cb: () => void): Promise<{ remove(): Promise<void> }>;
 }
 const SecondScreen = registerPlugin<SecondScreenPlugin>('SecondScreen');
 
@@ -69,6 +70,7 @@ export async function startSecondScreen() {
         case 'jump': if (typeof c.value === 'number' && isFinite(c.value)) controller.jump(Math.round(c.value)); break;
       }
     });
+    await SecondScreen.addListener('moveFailed', () => useStore.getState().notify('Android would not open Noctune on the other screen, so it stays here.', 'error'));
     await SecondScreen.addListener('screen', (c) => {
       available = c.available;
       last = ''; // a screen that just appeared needs the current state again
